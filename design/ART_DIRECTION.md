@@ -42,7 +42,7 @@ read).
 
 ## Interface
 
-Serif type for words in the world (dialogue, names, cards); minimal HUD (hearts, a prompt,
+Serif type for words in the world (dialogue, names, cards); minimal HUD (the health shield, a prompt,
 the lock-on reticle). No colour-only cues: every state also has shape or text. Text size is an
 option. Dialogue boxes are parchment-dark with light text, never full-screen.
 

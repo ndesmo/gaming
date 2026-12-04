@@ -14,7 +14,7 @@ test('boots cleanly, and the player casts no shadow', async ({ page }) => {
   const errors = await open(page);
   const s = await begin(page);
   expect(s.player.castsShadow).toBe(false);
-  expect(s.player.health).toBe(3);
+  expect(s.player.health).toBe(4);
   expect(errors).toEqual([]);
 });
 
@@ -180,6 +180,9 @@ test('the counting stone: a secret found by walking around the rocks', async ({ 
   const lines = await readDialogue(page);
   expect(lines.join(' ')).toContain('space the width of one more name');
   const s = await state(page);
-  expect(s.player.maxHealth).toBe(4);
+  expect(s.player.maxHealth).toBe(4); // secrets never raise the maximum (D10)
+  expect(s.player.ward).toBe(true);    // the stone wards the shield against the next blow
+  expect(await page.locator('.shield').getAttribute('aria-label')).toContain('warded');
   expect(s.flags).toContain('found-counting-stone');
+  expect((await events(page)).map((e) => e.type)).toContain('secret-found');
 });

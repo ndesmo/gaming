@@ -19,6 +19,8 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 | Content validation (schemas, references, orphan flags) | tested | [verified: npm run validate; core.test.ts] |
 | Glade prototype, start to end | tested | [verified: slice.spec.ts "the whole slice" (about 47 s of simulated play)] |
 | Placeholder audio (synthesised ambience and cues) | implemented | none: placeholder only |
+| Health as a quartered heraldic shield (replaces hearts) | tested | [verified: core.test.ts "the health shield" (cracked quarters drawn by shape; ward ring); v2 to v3 save migration] |
+| A secret wards the shield against the next blow (replaces the heart container) | tested | [verified: core.test.ts ward test; slice.spec.ts counting-stone test checks the ward and the HUD label] |
 | Direction F, *the Becalmed* (fort by the sea) | proposed | [proposal: design/directions.md] |
 
 ## Known weaknesses
@@ -27,6 +29,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 |---|---|---|
 | The prototype's setting and story are retired; nothing of the real opening exists yet | major | owner feedback, 2026-12-04 |
 | No human has played anything yet: there is no evidence about feel or fun | major | none exists |
+| At the start view the camera sits almost against the Great Tree trunk, so most of the frame is dark bark | major | [human: owner screenshot, 2026-12-04] |
 | The Great Tree is a plain cylinder; its crown is out of frame at the start view | minor | [observed: .captures/after-1/start.png] |
 | The canopy reads as a mushroom, not a tree | minor | [agent-judgment, from .captures/after-1/glade.png] |
 | Looking toward the low sun, the scene is dark and muddy | minor | [observed: .captures/after-1/start-reverse.png] |
@@ -34,6 +37,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 | Bundle is 1.86 MB gzipped, mostly the Rapier physics WASM | minor | [verified: npm run build output] |
 | Audio is a synthesised placeholder, with no real music | major | [proposal: music request for the main theme] |
 | The region format has the glade's shape (one puzzle, one exit per region); it will need to generalise when the first real piece is built | minor | [agent-judgment: src/content/schema.ts] |
+| The first Vitest run after a source change sometimes fails to collect the suite ("reading 'config'"); the next run passes | minor | [observed: local runs, 2026-12-04, twice] |
 | CI workflows are not installed, so nothing is checked on push yet | major | owner action pending ([`CONTRIBUTING.md`](CONTRIBUTING.md#owner-setup)) |
 
 ## Failed approaches
@@ -49,12 +53,15 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 - **A time jump as direction F's engine** (sail into the fog, come home years later): the
   owner rejected it as a literal lift of *Ocarina*'s seven-year jump; withdrawn with the items
   that echoed Zelda's (sling, grapnel, tide bell, mirror). The prior-art register now guards this.
+- **Hearts as health, and a secret that raised maximum health**: listed by the studio as a
+  genre convention; the owner found it a Zelda rip-off. Replaced by the heraldic shield (D10).
 - **Round-1 creative direction (ageless children in a forest)**: too close to *Ocarina of
   Time*'s opening, per the owner. Kept only as the engine proof.
 
 ## Open questions
 
 - Do movement and combat feel good to people? (G1 human criteria.)
+- Does the shield read as *health*, or as guard or armour durability? (Critic, PR #1; ask the first human playtesters.)
 - Does direction F hold up once its first scenes are written?
 - Is Rapier worth its download size, or would a smaller custom character controller do?
 - Which signature device (memory-for-flight, oaths, both, something else) survives a prototype?

@@ -1,30 +1,49 @@
-# Manual only, trial mode: reports which PRs the policy would merge. Reads PRs via the API;
-# never checks out PR code. Requires the repository variable CRITIC_LOGIN.
+# The merge bot. Merges a PR without the owner only when tools/merge_policy.py finds it eligible:
+# checks green, up to date with main, a "No blocking findings" verdict from the critic account
+# (vars.CRITIC_LOGIN) on its exact changes, a trusted author on a branch of this repository (never
+# a fork), only allowed paths (game code, content, tests, experiments, playtests, dreams, LEDGER.md),
+# and no needs-human/canon/major-creative label. Everything else waits for the owner.
+# It runs main's copy of the tool and reads PRs through the API; it never checks out or runs PR code.
 name: merge-policy
 on:
+  schedule:
+    - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'dry-run (log only) or trial (comment on each PR what it would do)'
-        default: dry-run
+        description: 'apply (merge), trial (comment only) or dry-run (log only)'
+        default: apply
         type: choice
-        options: [dry-run, trial]
-# Merging for real (--apply) needs contents: write and is deliberately not offered yet.
+        options: [apply, trial, dry-run]
 permissions:
-  contents: read
-  pull-requests: write
-  issues: write
+  contents: write        # merge
+  pull-requests: write   # merge, trial comments
+  issues: write          # follow-up issues for the critic's FIX findings
+  actions: write         # start the Pages deploy (merges by this token start no workflows)
+concurrency:
+  group: merge-policy
+  cancel-in-progress: false
 jobs:
   policy:
+    if: ${{ vars.CRITIC_LOGIN != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { ref: main, persist-credentials: false }
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - name: Fetch PR heads as data (never checked out)
+        run: git fetch -q origin '+refs/pull/*/head:refs/remotes/origin/pr/*'
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.12' }
-      - run: python tools/merge_policy.py --reviewer "$CRITIC_LOGIN" $([ "$MODE" = dry-run ] && echo --dry-run)
+      - name: Merge policy
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           CRITIC_LOGIN: ${{ vars.CRITIC_LOGIN }}
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ inputs.mode || 'apply' }}
+        run: |
+          case "$MODE" in
+            apply)   python tools/merge_policy.py --reviewer "$CRITIC_LOGIN" --apply ;;
+            trial)   python tools/merge_policy.py --reviewer "$CRITIC_LOGIN" ;;
+            *)       python tools/merge_policy.py --reviewer "$CRITIC_LOGIN" --dry-run ;;
+          esac

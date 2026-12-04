@@ -6,7 +6,7 @@
  * functions with tests (tests/unit/save.test.ts). A save that cannot be read is kept aside under a
  * backup key rather than deleted.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const KEY = 'kept-wood.save';
 
 export interface SaveData {
@@ -16,6 +16,8 @@ export interface SaveData {
   yaw: number;
   health: number;
   maxHealth: number;
+  /** A ward from a secret, absorbing the next blow. Optional: older saves have none. */
+  ward?: boolean;
   flags: string[];
   /** Total simulated play time, seconds. */
   playTime: number;
@@ -25,16 +27,25 @@ export interface SaveData {
 
 type AnySave = { version: number } & Record<string, unknown>;
 
+/** A finite number from an old save, or the fallback (guards against null, strings and NaN). */
+const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
 /** Migrations by the version they upgrade *from*. */
 const MIGRATIONS: Record<number, (s: AnySave) => AnySave> = {
-  // v1 stored health in quarter-hearts and had no lantern record.
+  // v1 stored health in quarter-units and had no lantern record.
   1: (s) => ({
     ...s,
     version: 2,
-    health: Math.ceil(((s.health as number) ?? 12) / 4),
-    maxHealth: Math.ceil(((s.maxHealth as number) ?? 12) / 4),
+    health: Math.ceil(num(s.health, 12) / 4),
+    maxHealth: Math.ceil(num(s.maxHealth, 12) / 4),
     lantern: { carried: false, socket: null, x: NaN, z: NaN },
   }),
+  // v3: health became the four quarters of a shield (it was three or four whole units).
+  2: (s) => {
+    const max = Math.max(1, num(s.maxHealth, 3));
+    const h = Math.min(max, Math.max(0, num(s.health, max)));
+    return { ...s, version: 3, maxHealth: 4, health: Math.max(1, Math.round((h / max) * 4)) };
+  },
 };
 
 export function migrate(raw: unknown): SaveData {
