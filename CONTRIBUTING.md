@@ -130,11 +130,13 @@ Steps only the repository owner can take. Until they are done the studio runs in
 3. **Branch protection on `main`.** Require a PR, the `check` and `playtest` status checks and
    one approving review; block force-pushes and deletions; include administrators if you wish.
 4. **The critic account.** A separate GitHub account for the critic (so its verdicts are not
-   the maker's), added as a collaborator with triage permission. Put its token at
-   `~/.config/gaming-studio/critic-token` on the machine running agents, and set the repository
-   variable `CRITIC_LOGIN` to its login. No agent pass is ever given this token: the critic
-   writes its review in its final message and the supervisor posts it under the account, so
-   code a PR brings cannot post as the critic.
+   the maker's). It does not need to be a collaborator, because it only posts comments, which any
+   account can do on a public repository. Give it a classic token with only the `public_repo`
+   scope, put the token at `~/.config/gaming-studio/critic-token` on the machine running agents,
+   and set the repository variable `CRITIC_LOGIN` to its login. The merge bot trusts verdicts
+   only from that login. No agent pass is ever given this token: the critic writes its review
+   in its final message and the supervisor posts it under the account, so code a PR brings
+   cannot post as the critic.
 5. **Labels and board.** Agents cannot create labels; the label set is listed in
    [`.github/labels.md`](.github/labels.md) with a one-line `gh` loop to create them.
 6. **Decisions.** Confirm the licences (D2) and the creative direction (D6) in [`DECISIONS.md`](DECISIONS.md).
