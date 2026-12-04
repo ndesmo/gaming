@@ -27,13 +27,19 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 
 | Weakness | Severity | Evidence |
 |---|---|---|
+| Weakest thing (critique 2026-12-04): the player decides nothing; the one puzzle has one obvious answer | major | [observed: design/critiques/2026-12-04.md] |
+| Rendering is not interpolated between ticks, so motion steps at 60 Hz on faster displays | major | [verified: src/game/game.ts:127; design/critiques/2026-12-04.md] |
+| Pause menu: changing a second option reverts the first | major | [verified: src/ui/hud.ts:122,128] |
+| A failed save write freezes the game (unguarded write inside the tick; loop stops on any throw) | major | [verified: src/game/save.ts; src/engine/loop.ts] |
+| Input cannot be remapped; prompts always name keyboard keys | major | [verified: src/engine/input.ts; QUALITY.md 9] |
+| Loaded saves are not shape-checked after migration | minor | [agent-judgment: src/game/save.ts] |
 | The prototype's setting and story are retired; nothing of the real opening exists yet | major | owner feedback, 2026-12-04 |
 | No human has played anything yet: there is no evidence about feel or fun | major | none exists |
 | At the start view the camera sits almost against the Great Tree trunk, so most of the frame is dark bark | major | [human: owner screenshot, 2026-12-04] |
 | The Great Tree is a plain cylinder; its crown is out of frame at the start view | minor | [observed: .captures/after-1/start.png] |
 | The canopy reads as a mushroom, not a tree | minor | [agent-judgment, from .captures/after-1/glade.png] |
 | Looking toward the low sun, the scene is dark and muddy | minor | [observed: .captures/after-1/start-reverse.png] |
-| About 237 draw calls at the start view; target is 200 | minor | [verified: robustness.spec.ts render budget (budget 320)] |
+| About 244 draw calls at the start view; target is 200 | minor | [verified: captures.json, 2026-12-04 critique] |
 | Bundle is 1.86 MB gzipped, mostly the Rapier physics WASM | minor | [verified: npm run build output] |
 | Audio is a synthesised placeholder, with no real music | major | [proposal: music request for the main theme] |
 | The region format has the glade's shape (one puzzle, one exit per region); it will need to generalise when the first real piece is built | minor | [agent-judgment: src/content/schema.ts] |
