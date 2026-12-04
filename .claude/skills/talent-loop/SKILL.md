@@ -66,6 +66,16 @@ Three kinds of case, each with its own document:
   the same reason; a playtest finding recurs; a role idles or runs out of budget daily).
 - **Termination case** (retire or merge): a role whose spend clearly outweighs what it yields.
 
+Signals for a **re-pace** (a role's budget and hours, its pay and shift):
+- a role is `budget-paused` while its work queues: for the critic, PRs whose head has no verdict
+  (`gh pr list` against the critic's `sha=` markers); for the maker, approved issues unclaimed;
+- a role ends most passes idle, or far under its cap, while costing a pass every few minutes;
+- a role's passes keep hitting the per-pass cap (`error_max_budget_usd` in the digest's
+  outcomes) before finishing a unit.
+Propose a number: the new daily or pass cap or cadence, the spend it implies, and what it buys
+(for example, "the critic's queue of 9 clears inside one 5-hour window"). Raising budgets
+spends the owner's plan allowance, so the case must show the work was actually waiting.
+
 The bar: **at least two independent pieces of evidence from different sources** (for example an
 unclaimed `art` backlog *and* two critic verdicts blocking on visuals), each linked. One bad pass
 is noise. Prefer the smallest change that closes the gap: a role change before a hire, a hire
