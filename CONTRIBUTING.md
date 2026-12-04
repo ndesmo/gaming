@@ -80,6 +80,9 @@ Written for agents in [`.claude/skills/studio/SKILL.md`](.claude/skills/studio/S
 apply to people too.
 
 - **Only approved work.** Agents never add or remove `approved`, `focus` or `priority:*`.
+  In `.claude/settings.json` approving is an "ask" rule: in the owner's own Claude Code
+  session, Claude may add `approved` only after the owner confirms the prompt. The supervisor turns
+  every "ask" rule into a deny rule for agents, so no unattended agent can approve anything.
 - **Nobody approves or merges their own work, or pushes to main.** Only the owner merges.
 - **Gates.** Work that builds on a milestone says `Requires gate: G<n>` and waits for that gate.
 - **Honest evidence.** Every claim is labelled; no fabricated results; agents never claim fun.

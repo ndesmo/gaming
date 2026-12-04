@@ -34,7 +34,9 @@ models: `opus` for most roles and `sonnet` for the playtester. Change them with 
 
 Permissions: allow and deny rules are read from origin/main's .claude/settings.json (never from
 a PR branch) and passed with --settings, with --permission-mode auto and --permission-prompts
-none, so nothing ever waits on a prompt and the deny rules always apply.
+none, so nothing ever waits on a prompt and the deny rules always apply. Every "ask" rule there
+becomes a deny rule for agents: "ask" means a person confirms each time (the owner approving
+work in their own session, for example), and an unattended agent has no person to ask.
 """
 from __future__ import annotations
 
@@ -223,7 +225,10 @@ def agent_settings(main_settings_json: str) -> dict:
     hooks (such as a check on `git push`), so a branch cannot drop its own gates."""
     settings = json.loads(main_settings_json)
     perms = settings.get("permissions", {})
-    out = {"permissions": {"allow": perms.get("allow", []), "deny": perms.get("deny", []),
+    # "ask" rules need a person to confirm; for an unattended agent they are deny rules.
+    deny = list(perms.get("deny", []))
+    deny += [r for r in perms.get("ask", []) if r not in deny]
+    out = {"permissions": {"allow": perms.get("allow", []), "deny": deny,
                            "denyInsteadOfPrompting": True}}
     if settings.get("hooks"):
         out["hooks"] = settings["hooks"]
