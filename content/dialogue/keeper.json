@@ -1,0 +1,85 @@
+{
+  "id": "keeper",
+  "branches": [
+    {
+      "id": "first-light",
+      "when": {
+        "met-keeper": false
+      },
+      "sets": [
+        "met-keeper",
+        "has-lantern-permission"
+      ],
+      "lines": [
+        {
+          "speaker": "keeper",
+          "text": "Morning. You've found the proving ground."
+        },
+        {
+          "speaker": "keeper",
+          "text": "It's where the studio tests how things move and fight before the real game exists. Nothing here is canon: not the trees, not the stones, not me."
+        },
+        {
+          "speaker": "keeper",
+          "text": "There's a lantern by the path. Take it. Past the thorns there's a ring of trees with a seal in it, and the seal opens to the right shadow."
+        },
+        {
+          "speaker": "keeper",
+          "text": "Mind the thorns. Everything here that hurts you takes a breath first."
+        }
+      ]
+    },
+    {
+      "id": "brambles",
+      "when": {
+        "met-keeper": true,
+        "briars-cleared": false,
+        "seal-opened": false
+      },
+      "lines": [
+        {
+          "speaker": "keeper",
+          "text": "The brambles on the path are awake. Hit them while they wind up, or step aside and hit them after."
+        },
+        {
+          "speaker": "keeper",
+          "text": "Watch for the breath before the lunge."
+        }
+      ]
+    },
+    {
+      "id": "dim-ring",
+      "when": {
+        "met-keeper": true,
+        "briars-cleared": true,
+        "seal-opened": false
+      },
+      "lines": [
+        {
+          "speaker": "keeper",
+          "text": "The dim ring's past the path, under the big leaves. There's a standing stone and a seal."
+        },
+        {
+          "speaker": "keeper",
+          "text": "Put the lantern where the stone's shadow falls across the seal."
+        }
+      ]
+    },
+    {
+      "id": "after-seal",
+      "when": {
+        "seal-opened": true
+      },
+      "lines": [
+        {
+          "speaker": "keeper",
+          "text": "You opened it. That's all the proving ground has, for now."
+        },
+        {
+          "speaker": "keeper",
+          "text": "Tell the studio how it felt. That's the part no test can tell them."
+        }
+      ]
+    }
+  ]
+}

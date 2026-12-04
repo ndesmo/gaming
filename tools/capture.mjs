@@ -21,11 +21,11 @@ import { join, resolve } from 'node:path';
 export const VIEWS = {
   start: [-27, 41, 2.6, 2.6, 0.3, []],
   'start-reverse': [-26, 38, -0.6, -0.6, 0.25, []],
-  pell: [-21.5, 33.5, 2.4, 2.4, 0.2, []],
+  keeper: [-21.5, 33.5, 2.4, 2.4, 0.2, []],
   glade: [-10, 22, 2.4, 2.4, 0.45, []],
-  briars: [-6, 16, 2.8, 2.8, 0.35, ['met-pell']],
-  'dim-ring': [24, -24, 1.57, 1.57, 0.35, ['met-pell', 'briars-cleared']],
-  'great-tree': [0, -30, 3.14, 3.14, 0.05, []],
+  briars: [-6, 16, 2.8, 2.8, 0.35, ['met-keeper']],
+  'dim-ring': [24, -24, 1.57, 1.57, 0.35, ['met-keeper', 'briars-cleared']],
+  north: [0, -30, 3.14, 3.14, 0.05, []],
   secret: [-52, -27, 0.8, 0.8, 0.3, []],
 };
 

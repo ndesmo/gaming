@@ -34,6 +34,15 @@ portraits or name tags · day and night.
 | Peter, Hook, Tinker Bell, Wendy, the crocodile, the Lost Boys by name | Barrie, *Peter Pan* | We write our own people; themes only |
 | Named houses, places or people from *A Song of Ice and Fire* | Martin | Themes only |
 
+## Echoes removed from the build
+
+Found in the round-1 prototype by the owner and an audit (2026-12-04) and removed: a great tree
+at the heart of a forest glade (the Great Deku Tree); treehouses in a forest village of children
+(Kokiri Forest); a child hero in a green tunic (Link); a protagonist missing what everyone else
+has, here a shadow (Link without a fairy); a friend who notices and sends you off (Saria).
+**Still open:** the briar, a walking bramble that lunges, is a weaker echo of the Deku Baba;
+it stays as a test enemy until a real enemy replaces it, and must not ship in the game as is.
+
 ## Devices we use or propose
 
 | Device | Status | Closest precedents we know | What makes ours different |
