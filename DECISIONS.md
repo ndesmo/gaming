@@ -25,8 +25,8 @@ confirm, or choose otherwise before the first public release.
 
 Taken and adapted from Leaning (Apache-2.0): the supervisor and its roles, simulated boredom,
 the draw for dreams, claims by comment, lazy approval, the independent critic and its
-SHA-bound verdict marker, the merge policy (trial mode by default), bulk checks, and the
-journal/ledger discipline. Changed for a game: roles (director, maker, critic, playtester,
+SHA-bound verdict marker, the merge policy (trial mode by default; superseded on this point by
+D11), bulk checks, and the journal/ledger discipline. Changed for a game: roles (director, maker, critic, playtester,
 dreamer), allowed paths, asset checks, quality gates, and evidence classes that separate what
 tests can verify from what only people can judge.
 
@@ -51,7 +51,9 @@ accept, amend or reject. Until accepted, the bibles hold it as *sketch*, not can
 ## D7. The round-1 glade is kept as the engine proof: proposed
 
 It exercises every system the real game needs (movement, camera, combat, puzzle, dialogue,
-cutscene, saves) and its automated playthrough is the harness's regression suite. It is
+cutscene, saves) and its automated playthrough is the harness's regression suite. Its
+round-1 content (all *Ocarina* echoes) was removed on 2026-12-04: it is now a neutral
+"proving ground" with a keeper who says it is a test bed (`design/PRIOR_ART.md`). It is
 replaced as real pieces of the game are built, and its tests are then ported to them.
 
 ## D8. One piece in production at a time, built to perfection: accepted (owner, 2026-12-04)

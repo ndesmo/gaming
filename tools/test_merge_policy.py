@@ -204,6 +204,8 @@ class Pause(unittest.TestCase):
             self.assertIn("#3", m.pause_reason())
             m.gh = lambda *a: "owner" if a[0] == "api" else "[]"
             self.assertIsNone(m.pause_reason())
+            m.gh = lambda *a: "" if a[0] == "api" else '[{"number": 3, "author": {"login": ""}}]'
+            self.assertIn("owner", m.pause_reason())   # an empty login fails closed
         finally:
             m.gh = real
 

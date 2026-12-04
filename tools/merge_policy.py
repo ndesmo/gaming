@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 # Adapted from tools/merge_policy.py in the Leaning project (https://github.com/ndesmo/leaning), Apache-2.0.
-"""Which open pull requests may be merged without the owner, and, in trial mode, say so on each
-one instead of merging.
+"""Which open pull requests may be merged without the owner, and merge them.
 
 Standard library only. Run by a scheduled (or dispatched) GitHub Actions workflow from the main
 branch; it reads pull requests through `gh` and never checks out or runs their code.
 
+  python tools/merge_policy.py --reviewer <login> --apply    # merge: what merge-policy.yml runs
   python tools/merge_policy.py --reviewer <login>            # trial: comment "would merge"
   python tools/merge_policy.py --reviewer <login> --dry-run  # print only
-  python tools/merge_policy.py --reviewer <login> --apply    # merge (only when the owner enables it)
   python tools/merge_policy.py --reviewer <login> --update-behind   # bring ready PRs up to date
+
+The bot is live (D11 in DECISIONS.md): merge-policy.yml runs it with --apply every 30 minutes and
+on dispatch. To stop it: open an issue labelled `pause-agents` (see Pausing, below), disable the
+merge-policy workflow in the Actions tab, or delete the repository variable CRITIC_LOGIN.
 
 A merge queue for a personal repository: GitHub's own needs an organization. A pull request merges
 only when it already contains the current main, so its checks ran on what main will become, and two
@@ -221,6 +224,8 @@ def pause_reason() -> str | None:
     """Why this run must not act, or None. Fails closed: any error is a reason."""
     try:
         owner = gh("api", "repos/{owner}/{repo}", "--jq", ".owner.login").strip()
+        if not owner:
+            return "could not determine the repository owner"
         issues = json.loads(gh("issue", "list", "--state", "open", "--label", PAUSE_LABEL,
                                "--json", "number,author") or "[]")
     except (RuntimeError, ValueError) as e:

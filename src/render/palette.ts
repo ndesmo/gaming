@@ -38,11 +38,12 @@ export const PALETTE = {
 
   // Characters
   skin: 0xe0ad84,
-  tunic: 0x5f7a4a,
-  tunicDark: 0x41573a,
+  // The player's coat: undyed slate-blue wool, a coast child's working coat (never Link's green).
+  tunic: 0x4a5a70,
+  tunicDark: 0x323d4c,
   hair: 0x4a3020,
-  pellCoat: 0x8c3f2e,
-  pellHair: 0xc9873c,
+  keeperCoat: 0x8c3f2e,
+  keeperHair: 0xc9873c,
   ledger: 0x3b2b24,
   briar: 0x2f2a22,
   briarThorn: 0x5b4632,
