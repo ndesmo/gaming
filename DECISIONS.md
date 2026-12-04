@@ -25,8 +25,8 @@ confirm, or choose otherwise before the first public release.
 
 Taken and adapted from Leaning (Apache-2.0): the supervisor and its roles, simulated boredom,
 the draw for dreams, claims by comment, lazy approval, the independent critic and its
-SHA-bound verdict marker, the merge policy (trial mode by default), bulk checks, and the
-journal/ledger discipline. Changed for a game: roles (director, maker, critic, playtester,
+SHA-bound verdict marker, the merge policy (trial mode by default; superseded on this point by
+D11), bulk checks, and the journal/ledger discipline. Changed for a game: roles (director, maker, critic, playtester,
 dreamer), allowed paths, asset checks, quality gates, and evidence classes that separate what
 tests can verify from what only people can judge.
 
@@ -79,4 +79,36 @@ genre convention). Health is now the four quarters of a blank heater shield; eac
 quarter. The shield is blank because whose arms it bears is a story question (an oath, a house,
 or none). Secrets mend the shield; nothing raises maximum health by collecting pieces (that is
 the heart-container device). Chosen over a knotted cord, a guttering flame and no HUD at all.
+
+## D11. The merge bot is live: accepted (owner, 2026-12-04)
+
+`merge-policy.yml` runs `tools/merge_policy.py --apply` every 30 minutes and on dispatch (the
+supervisor dispatches it every 20 minutes while running). It merges a PR without the owner only
+when it touches only game code, content, tests, experiments, playtests, dreams or LEDGER.md, and
+all of the following hold:
+
+- the PR is not a draft and GitHub reports it mergeable;
+- at least one check ran on its head commit, and every check passed;
+- its branch is up to date with main;
+- the critic account found no blocking findings on exactly those changes;
+- the author is trusted, and the branch is in this repository (never a fork);
+- it carries no `needs-human`, `canon` or `major-creative` label;
+- `tools/check_bulk.py` passes.
+
+The authoritative list is the docstring of `tools/merge_policy.py`. After a merge, the critic's
+FIX findings become a `follow-up` and `correction` issue. Everything else (skills, tools,
+workflows, quality gates, design and canon, assets, dependencies, root documents)
+waits for the owner. Branch protection requires a PR and green checks, with zero approving
+reviews: the critic's SHA-bound verdict is the review.
+
+**Stopping it.**
+
+- **Pause:** open an issue labelled `pause-agents`. The bot then merges nothing, updates nothing
+  and comments on nothing until the issue is closed, and the agents stop too. Only issues the
+  owner opened count. If the bot cannot check for the label, it does nothing.
+- **Off:** disable the `merge-policy` workflow in the Actions tab, or delete the repository
+  variable `CRITIC_LOGIN` (the job is then skipped).
+
+Dispatching the workflow with `mode: trial` changes that one run only; the next scheduled run
+merges again.
 
