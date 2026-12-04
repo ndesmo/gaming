@@ -1,14 +1,10 @@
 {
-  "pell": {
-    "name": "Pell",
+  "keeper": {
+    "name": "Keeper",
     "color": "#e8b04a"
   },
   "narrator": {
     "name": "",
     "color": "#d8d2c0"
-  },
-  "shadow": {
-    "name": "Your shadow",
-    "color": "#9aa6c8"
   }
 }

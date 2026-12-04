@@ -155,24 +155,6 @@
   },
   "landmarks": [
     {
-      "id": "great-tree",
-      "kind": "great-tree",
-      "at": {
-        "x": 0,
-        "z": -55
-      },
-      "scale": 1
-    },
-    {
-      "id": "treehouse",
-      "kind": "treehouse",
-      "at": {
-        "x": -31,
-        "z": 36
-      },
-      "scale": 1
-    },
-    {
       "id": "dim-ring-canopy",
       "kind": "canopy",
       "at": {
@@ -193,15 +175,15 @@
   ],
   "npcs": [
     {
-      "id": "pell",
-      "name": "Pell",
+      "id": "keeper",
+      "name": "the keeper",
       "at": {
         "x": -20,
         "z": 31
       },
       "yaw": -2.4,
-      "dialogue": "pell",
-      "look": "pell"
+      "dialogue": "keeper",
+      "look": "keeper"
     }
   ],
   "encounters": [
@@ -294,6 +276,6 @@
     },
     "radius": 1.4,
     "requires": "seal-opened",
-    "cutscene": "shadow-at-the-door"
+    "cutscene": "proving-ground-end"
   }
 }

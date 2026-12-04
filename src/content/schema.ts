@@ -62,7 +62,7 @@ export const Region = z.object({
   }),
   spawn: z.object({ at: Vec2, yaw: z.number() }),
   trees: z.object({ count: z.number().int().min(0), keepClear: z.array(z.object({ at: Vec2, radius: z.number() })) }),
-  landmarks: z.array(z.object({ id: Id, kind: z.enum(['great-tree', 'treehouse', 'standing-stone', 'canopy', 'rocks']), at: Vec2, scale: z.number().positive().default(1) })),
+  landmarks: z.array(z.object({ id: Id, kind: z.enum(['standing-stone', 'canopy', 'rocks']), at: Vec2, scale: z.number().positive().default(1) })),
   npcs: z.array(Npc),
   encounters: z.array(Encounter),
   puzzle: z.object({

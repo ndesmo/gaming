@@ -27,7 +27,7 @@ for (const [name, at] of [['glade floor', [-6, 18]], ['near the pond', [-24, -6]
   test(`fuzz: random real input at the ${name} never breaks the world`, async ({ page }) => {
     const errors = await open(page);
     await begin(page);
-    await checkpoint(page, { flags: ['met-pell'], at: [at[0], at[1]] });
+    await checkpoint(page, { flags: ['met-keeper'], at: [at[0], at[1]] });
     const rng = new Rng(`fuzz:${name}`);
     const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'Space', 'ShiftLeft', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight'];
     let s = await state(page);
