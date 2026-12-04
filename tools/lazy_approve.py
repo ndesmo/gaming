@@ -23,6 +23,8 @@ Never approved automatically:
   - issues labelled canon, major-creative, governance, asset-request or needs-human: they change
     the game's canon, its creative direction, how the studio runs, or what it may legally ship, so
     silence is not consent; the owner decides each one explicitly;
+  - issues titled `Staffing:` whatever their labels: they add, change or remove agent roles
+    (staffing/README.md), so a missing label must not let one through;
   - proposals whose dream (`dreams/<id>.md`, named in the body) is not on main yet, or no longer
     says `verdict: promising` (or `adopted`) there. The dream merges only after the critic finds
     nothing blocking, and a review can downgrade it; until then the proposal waits.
@@ -40,6 +42,7 @@ WAIT_HOURS = 48
 START = dt.datetime(2026, 12, 4, tzinfo=dt.timezone.utc)
 REJECTED = "rejected"
 OWNER_ONLY = {"canon", "major-creative", "governance", "asset-request", "needs-human"}
+OWNER_ONLY_TITLES = ("staffing:",)   # lower-case title prefixes
 NOTE = ("Approved automatically: open for {hours} hours without objection (lazy approval, see "
         "CONTRIBUTING.md). To undo, remove `approved` and add `rejected`.")
 
@@ -65,6 +68,7 @@ def due(issue: dict, now: dt.datetime, trusted: set, has_parent: bool) -> bool:
     return (created is not None
             and "approved" not in labels and REJECTED not in labels
             and not (labels & OWNER_ONLY)
+            and not (issue.get("title") or "").strip().lower().startswith(OWNER_ONLY_TITLES)
             and author in trusted and not has_parent
             and created >= START and now - created >= dt.timedelta(hours=WAIT_HOURS))
 
