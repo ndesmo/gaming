@@ -64,8 +64,17 @@ in `QUALITY.md`; the next piece is chosen only when its gate passes.
 ## D9. Originality: genre conventions yes, signature devices no: accepted (owner, 2026-12-04)
 
 The owner asked for *Ocarina*'s style without its devices. Genre conventions are shared ground
-(third-person lock-on, dungeons with an item each, hearts, a hub). Signature devices are not:
-no time jump between ages, no renamed Zelda items, no musical-instrument warp songs, no fairy
+(third-person lock-on, dungeons with an item each, a hub). Signature devices are not:
+no time jump between ages, no hearts or heart containers, no renamed Zelda items, no musical-instrument warp songs, no fairy
 guide, no legendary sword in a pedestal. Every signature device the game uses is listed in
 [`design/PRIOR_ART.md`](design/PRIOR_ART.md) with its closest precedents and what makes ours
 different, and the critic checks it on every creative PR.
+
+## D10. Health is a heraldic shield, not hearts: accepted (owner, 2026-12-04)
+
+The owner found the hearts HUD a Zelda rip-off (and the studio had wrongly listed hearts as a
+genre convention). Health is now the four quarters of a blank heater shield; each hit cracks a
+quarter. The shield is blank because whose arms it bears is a story question (an oath, a house,
+or none). Secrets mend the shield; nothing raises maximum health by collecting pieces (that is
+the heart-container device). Chosen over a knotted cord, a guttering flame and no HUD at all.
+

@@ -38,6 +38,8 @@ export interface PlayerEvents {
   dodged(): void;
   hurt(): void;
   blocked(parry: boolean): void;
+  /** A ward took the blow instead of the shield. */
+  warded(): void;
   down(): void;
 }
 
@@ -49,8 +51,11 @@ export class Player {
   state: PlayerState = 'move';
   stateTime = 0;
   combo = 0;
-  health = 3;
-  maxHealth = 3;
+  /** Health is the four quarters of the player's shield (the HUD draws it as heraldry). */
+  health = 4;
+  maxHealth = 4;
+  /** A ward absorbs the next blow that would crack a quarter, then is gone. */
+  ward = false;
   invuln = 0;
   guarding = false;
   guardHeldFor = 0;
@@ -203,6 +208,15 @@ export class Player {
       this.vx = ((this.x - fx) / away) * (parry ? 1.5 : 3.5);
       this.vz = ((this.z - fz) / away) * (parry ? 1.5 : 3.5);
       return parry ? 'parried' : 'blocked';
+    }
+    if (this.ward) {
+      this.ward = false;
+      const off2 = Math.hypot(this.x - fx, this.z - fz) || 1;
+      this.vx = ((this.x - fx) / off2) * 2.5;
+      this.vz = ((this.z - fz) / off2) * 2.5;
+      this.invuln = TUNING.hurt.invuln;
+      this.events.warded();
+      return 'blocked';
     }
     this.health = Math.max(0, this.health - damage);
     const away = Math.hypot(this.x - fx, this.z - fz) || 1;

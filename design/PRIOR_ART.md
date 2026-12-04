@@ -11,9 +11,10 @@ novelty. Never write "original" or "first ever": write "not found in what we che
 
 ## Genre conventions (shared ground; use freely, make them good)
 
-Third-person action with lock-on targeting · sword, shield and dodge · health as hearts or
-similar · dungeons with keys, a map and a boss · one item per dungeon that opens the world ·
-a hub town · a boat as overworld travel · secrets that raise maximum health · NPC dialogue with
+Third-person action with lock-on targeting · sword, shield and dodge · a health meter of
+some kind · dungeons with keys, a map and a boss · one item per dungeon that opens the world ·
+a hub town · a boat as overworld travel · secrets that raise maximum health (Metroid's energy
+tanks, Hollow Knight's mask shards: a convention, but **declined by owner decision**, D10) · NPC dialogue with
 portraits or name tags · day and night.
 
 ## Signature devices we do not use
@@ -27,6 +28,7 @@ portraits or name tags · day and night.
 | Hookshot, boomerang, slingshot, bombs, iron boots, mirror shield, hammer (or renamed equivalents) | Zelda series | Signature item set |
 | Raising and lowering a dungeon's water level as its central puzzle | *Ocarina*'s Water Temple | Signature |
 | Wind-direction conducting, a talking boat, a drowned kingdom under the sea | *The Wind Waker* | Signature |
+| Hearts as health, and heart containers or pieces that raise it | Zelda series | The owner found the hearts HUD a rip-off (2026-12-04); a renamed equivalent is no better |
 | A three-day loop | *Majora's Mask* | Signature |
 | Rifts to another world and its invaders; a boy apprenticed to a magician in a coastal keep | Feist, *Magician* | A living author's work; we take the feel only |
 | Peter, Hook, Tinker Bell, Wendy, the crocodile, the Lost Boys by name | Barrie, *Peter Pan* | We write our own people; themes only |
@@ -36,6 +38,7 @@ portraits or name tags · day and night.
 
 | Device | Status | Closest precedents we know | What makes ours different |
 |---|---|---|---|
+| Health as the quarters of a blank heraldic shield that cracks | implemented | Segmented health icons (Hollow Knight's masks); damage shown as cracks; shield icons as armour bars (many shooters) | Heraldry as the health meter, blank until the story's oaths give it arms; not found in what we checked |
 | Light puzzle: a carried lamp casts a stone's shadow onto a seal | implemented (engine proof) | Shadow puzzles in many games (*Zelda* Shadow Temple lens is different; *Contrast*, *Lost in Shadow*, *Shadowmatic*) | Shadow computed geometrically from carried light sources; a small mechanic, not a signature |
 | Memory spent to fly; people forget you | proposed | Permanent sacrifice (*Shadow of the Colossus*; roguelike sacrifices); Pan's forgetting | Traversal paid for with relationships, visible in the world; not found in the action-adventures we checked |
 | Oaths as powers with enforced constraints | proposed | Dark Souls covenants; *Ironsworn* vows; RPG reputation systems | Oaths as traversal and puzzle tools, with conflicts the world enforces |

@@ -24,7 +24,11 @@
         },
         {
           "speaker": "narrator",
-          "text": "You sit with it a while. Something steadies in your chest. (Your heart grew stronger.)"
+          "text": "You sit with it a while. When you stand, the shield on your arm feels steadier than it did."
+        },
+        {
+          "speaker": "narrator",
+          "text": "(Your shield is warded: the next blow that would crack it will not.)"
         }
       ]
     },
