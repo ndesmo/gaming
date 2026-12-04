@@ -7,6 +7,7 @@ import type { RegionDef } from '../content/schema';
 import { Rng } from '../engine/rng';
 import type { Physics } from '../engine/physics';
 import { PALETTE } from '../render/palette';
+import { foliageMaterial, withTipGradient } from '../render/foliage';
 import { makeTerrain, placeTrees, valueNoise, type Terrain } from './terrain';
 
 export interface BuiltWorld {
@@ -75,11 +76,11 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
   // ---------- trees ----------
   const trees = placeTrees(def, terrain);
   const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.2, 6).translate(0, 1.6, 0);
-  const coniferGeo = mergeCones();
-  const broadGeo = new THREE.IcosahedronGeometry(2.1, 0).scale(1, 0.85, 1).translate(0, 4.6, 0);
+  const coniferGeo = withTipGradient(mergeCones());
+  const broadGeo = withTipGradient(new THREE.IcosahedronGeometry(2.1, 0).scale(1, 0.85, 1).translate(0, 4.6, 0));
   const trunks = new THREE.InstancedMesh(trunkGeo, std(PALETTE.bark), trees.length);
-  const conifers = new THREE.InstancedMesh(coniferGeo, std(0xffffff), trees.length);
-  const broads = new THREE.InstancedMesh(broadGeo, std(0xffffff), trees.length);
+  const conifers = new THREE.InstancedMesh(coniferGeo, foliageMaterial(0xffffff), trees.length);
+  const broads = new THREE.InstancedMesh(broadGeo, foliageMaterial(0xffffff), trees.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   let nc = 0, nb = 0;
   const leafColors = [PALETTE.needle, PALETTE.leafDeep, PALETTE.leaf];
@@ -192,8 +193,11 @@ function mergeCones(): THREE.BufferGeometry {
   return out;
 }
 
-const mesh = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => {
-  const m = new THREE.Mesh(geo, std(color));
+/** A crown of leaves: foliage lighting and a tip gradient. */
+const crown = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => mesh(withTipGradient(geo), color, x, y, z, foliageMaterial(color));
+
+const mesh = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, mat: THREE.Material = std(color)) => {
+  const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = m.receiveShadow = true;
   return m;
@@ -209,14 +213,14 @@ function buildGreatTree(g: THREE.Group, physics: Physics, at: { x: number; z: nu
     g.add(root);
   }
   const crowns: [number, number, number, number][] = [[0, 30, 0, 9], [-6, 26, 3, 6], [6, 27, -2, 6.5], [2, 33, 4, 5.5], [-3, 32, -5, 5]];
-  for (const [x, cy, z, r] of crowns) g.add(mesh(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.75, 1), PALETTE.leafDeep, x, cy, z));
+  for (const [x, cy, z, r] of crowns) g.add(crown(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.75, 1), PALETTE.leafDeep, x, cy, z));
   physics.addCylinder({ x: at.x, y: y + 13, z: at.z }, 13, 3.8);
 }
 
 function buildTreehouse(g: THREE.Group, physics: Physics, at: { x: number; z: number }, y: number): void {
   // The child's home: a hut on stilts in a lone tree, with a ladder down to the glade.
   g.add(mesh(new THREE.CylinderGeometry(0.7, 1.0, 9, 7).translate(0, 4.5, 0), PALETTE.bark));
-  g.add(mesh(new THREE.IcosahedronGeometry(4.2, 1).scale(1, 0.7, 1), PALETTE.leaf, 0, 10.2, 0));
+  g.add(crown(new THREE.IcosahedronGeometry(4.2, 1).scale(1, 0.7, 1), PALETTE.leaf, 0, 10.2, 0));
   g.add(mesh(new THREE.BoxGeometry(5, 0.25, 5), PALETTE.woodDark, 0, 4.2, 0));
   g.add(mesh(new THREE.BoxGeometry(3.2, 2.2, 3.0), PALETTE.wood, 0.3, 5.4, 0.2));
   const roof = mesh(new THREE.ConeGeometry(2.9, 1.8, 4), PALETTE.thatch, 0.3, 7.4, 0.2);
@@ -249,9 +253,9 @@ function buildCanopy(g: THREE.Group, physics: Physics, at: { x: number; z: numbe
   }
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    g.add(mesh(new THREE.IcosahedronGeometry(7, 1).scale(1, 0.32, 1), PALETTE.leafDeep, Math.cos(a) * 7, 11 + (i % 2), Math.sin(a) * 7));
+    g.add(crown(new THREE.IcosahedronGeometry(7, 1).scale(1, 0.32, 1), PALETTE.leafDeep, Math.cos(a) * 7, 11 + (i % 2), Math.sin(a) * 7));
   }
-  g.add(mesh(new THREE.IcosahedronGeometry(8, 1).scale(1, 0.3, 1), PALETTE.leafDeep, 0, 12.2, 0));
+  g.add(crown(new THREE.IcosahedronGeometry(8, 1).scale(1, 0.3, 1), PALETTE.leafDeep, 0, 12.2, 0));
   // The dawn sun is low (about 19 degrees), so an overhead canopy's shadow lands 35 m away. What
   // keeps the ring dim is a wall of low, sweeping crowns on the sun's side (east and north).
   for (let i = 0; i < 8; i++) {
@@ -259,7 +263,7 @@ function buildCanopy(g: THREE.Group, physics: Physics, at: { x: number; z: numbe
     const r = 13.5 + (i % 2);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const ty = terrain.heightAt(at.x + x, at.z + z) - g.position.y;
-    g.add(mesh(new THREE.IcosahedronGeometry(4.2, 1).scale(1.1, 1.25, 0.9), i % 3 ? PALETTE.leafDeep : PALETTE.needle, x, ty + 4.2 + (i % 3) * 0.7, z));
+    g.add(crown(new THREE.IcosahedronGeometry(4.2, 1).scale(1.1, 1.25, 0.9), i % 3 ? PALETTE.leafDeep : PALETTE.needle, x, ty + 4.2 + (i % 3) * 0.7, z));
   }
 }
 

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { PALETTE } from './palette';
+import { foliageLight } from './foliage';
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -45,6 +46,8 @@ export function makeStage({ canvas, shadowMapSize = 2048, pixelRatioCap = 2 }: S
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
+  foliageLight.uSunDir.value.copy(sunDir);
+  foliageLight.uSunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
 
   scene.add(new THREE.HemisphereLight(PALETTE.ambientSky, PALETTE.ambientGround, 1.8));
 
