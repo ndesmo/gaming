@@ -13,7 +13,7 @@ import type { RegionDef } from '../content/schema';
 import { Input, type InputFrame } from '../engine/input';
 import { Loop, TICK } from '../engine/loop';
 import { Physics } from '../engine/physics';
-import { makeBriar, makeChild, PELL_LOOK, PLAYER_LOOK, setCastShadow, type BriarRig, type ChildRig } from '../render/figures';
+import { makeBriar, makeChild, KEEPER_LOOK, PLAYER_LOOK, type BriarRig, type ChildRig } from '../render/figures';
 import { PALETTE } from '../render/palette';
 import { makeStage, type Stage } from '../render/stage';
 import { DEFAULT_OPTIONS, Hud, type Options } from '../ui/hud';
@@ -60,7 +60,7 @@ export class Game {
 
   private cam: ThirdPersonCamera;
   private rig: ChildRig;
-  private pell: { def: RegionDef['npcs'][number]; rig: ChildRig };
+  private keeper: { def: RegionDef['npcs'][number]; rig: ChildRig };
   private briars: { b: Briar; rig: BriarRig }[] = [];
   private attackToken: Briar | null = null;
   private lockTarget: Briar | null = null;
@@ -105,17 +105,16 @@ export class Game {
 
     // The player: no shadow. This one flag is the premise (design/directions.md, direction A).
     this.rig = makeChild(PLAYER_LOOK);
-    setCastShadow(this.rig.root, false);
     this.stage.scene.add(this.rig.root);
 
-    const pellDef = region.npcs[0];
-    const pellRig = makeChild(PELL_LOOK);
-    pellRig.root.position.set(pellDef.at.x, this.world.terrain.heightAt(pellDef.at.x, pellDef.at.z), pellDef.at.z);
-    pellRig.root.rotation.y = pellDef.yaw;
-    pellRig.root.scale.setScalar(1.08);
-    this.stage.scene.add(pellRig.root);
-    this.physics.addCylinder({ x: pellDef.at.x, y: pellRig.root.position.y + 0.7, z: pellDef.at.z }, 0.7, 0.35);
-    this.pell = { def: pellDef, rig: pellRig };
+    const keeperDef = region.npcs[0];
+    const keeperRig = makeChild(KEEPER_LOOK);
+    keeperRig.root.position.set(keeperDef.at.x, this.world.terrain.heightAt(keeperDef.at.x, keeperDef.at.z), keeperDef.at.z);
+    keeperRig.root.rotation.y = keeperDef.yaw;
+    keeperRig.root.scale.setScalar(1.08);
+    this.stage.scene.add(keeperRig.root);
+    this.physics.addCylinder({ x: keeperDef.at.x, y: keeperRig.root.position.y + 0.7, z: keeperDef.at.z }, 0.7, 0.35);
+    this.keeper = { def: keeperDef, rig: keeperRig };
 
     this.lanternLight = new THREE.PointLight(PALETTE.lanternLight, 9, 15, 1.6);
     this.lanternLight.shadow.mapSize.set(512, 512);
@@ -129,7 +128,7 @@ export class Game {
       const save = readSave(opts.storage);
       if (save) this.applySave(save);
     }
-    this.hud.setCard('Kept Wood');
+    this.hud.setCard('The proving ground');
     this.render(0, true);
   }
 
@@ -175,7 +174,7 @@ export class Game {
     this.seal.hole.visible = false;
     this.stage.scene.add(this.seal.hole);
 
-    // Pell's lantern.
+    // The keeper's lantern.
     const frame = mat(PALETTE.woodDark);
     const lb = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.06, 6), frame);
     const lt = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 6), frame);
@@ -282,7 +281,7 @@ export class Game {
         p.revive();
         this.resetPlayer();
         this.lockTarget = null;
-        this.hud.showToast('You wake at the foot of the treehouse, aching.', this.elapsed);
+        this.hud.showToast('You come round where you started, aching.', this.elapsed);
         this.log('respawn');
       }
     }
@@ -375,11 +374,11 @@ export class Game {
     const can = p.state === 'move';
     let action: (() => void) | null = null;
     let label: string | null = null;
-    const pell = this.pell.def;
+    const keeper = this.keeper.def;
     const near = (at: { x: number; z: number }, r = INTERACT_RANGE) => dist2(p, at) < r;
     const reg = this.region;
 
-    if (near(pell.at, INTERACT_RANGE + 0.4)) { label = `Talk to ${pell.name}`; action = () => this.startDialogue(pell.dialogue); }
+    if (near(keeper.at, INTERACT_RANGE + 0.4)) { label = `Talk to ${keeper.name}`; action = () => this.startDialogue(keeper.dialogue); }
     else if (this.lantern.carried) {
       const s = reg.puzzle.sockets.find((s) => near(s.at, 1.6));
       if (s) { label = 'Set the lantern down'; action = () => this.placeLantern(s.id, s.at); }
@@ -560,7 +559,7 @@ export class Game {
     this.stage.follow(this.renderPos);
     this.world.animate(this.elapsed, this.renderPos);
     this.poseRig(frameDt);
-    this.posePell();
+    this.poseKeeper();
     this.poseBriars(frameDt);
     this.poseLantern();
     this.poseSeal();
@@ -626,8 +625,8 @@ export class Game {
     void frameDt;
   }
 
-  private posePell(): void {
-    const { def, rig } = this.pell;
+  private poseKeeper(): void {
+    const { def, rig } = this.keeper;
     const d = dist2(this.player, def.at);
     const want = d < 7 ? Math.atan2(this.player.x - def.at.x, this.player.z - def.at.z) : def.yaw;
     let dy = want - rig.root.rotation.y;

@@ -49,7 +49,7 @@ export class Audio {
     wind.start(); lfo.start();
 
     // Music placeholder: a soft modal pad (D dorian) that drifts between two chords. It stands in
-    // for the "Kept Wood" theme requested from a human composer; see AUDIO_DIRECTION.md.
+    // for the main theme requested from a human composer (issue #3); see AUDIO_DIRECTION.md.
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = 0.0;
     this.musicGain.gain.linearRampToValueAtTime(0.05 * this.musicVolume * 2, ctx.currentTime + 6);

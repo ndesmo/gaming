@@ -29,8 +29,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 |---|---|---|
 | The prototype's setting and story are retired; nothing of the real opening exists yet | major | owner feedback, 2026-12-04 |
 | No human has played anything yet: there is no evidence about feel or fun | major | none exists |
-| At the start view the camera sits almost against the Great Tree trunk, so most of the frame is dark bark | major | [human: owner screenshot, 2026-12-04] |
-| The Great Tree is a plain cylinder; its crown is out of frame at the start view | minor | [observed: .captures/after-1/start.png] |
+| The camera can sit almost against large trunks, filling the frame (seen at the start view, against the since-removed Great Tree) | major | [human: owner screenshot, 2026-12-04]; fix proposed in #16, check in #5 and #7 |
 | The canopy reads as a mushroom, not a tree | minor | [agent-judgment, from .captures/after-1/glade.png] |
 | Looking toward the low sun, the scene is dark and muddy | minor | [observed: .captures/after-1/start-reverse.png] |
 | About 237 draw calls at the start view; target is 200 | minor | [verified: robustness.spec.ts render budget (budget 320)] |
@@ -56,7 +55,10 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 - **Hearts as health, and a secret that raised maximum health**: listed by the studio as a
   genre convention; the owner found it a Zelda rip-off. Replaced by the heraldic shield (D10).
 - **Round-1 creative direction (ageless children in a forest)**: too close to *Ocarina of
-  Time*'s opening, per the owner. Kept only as the engine proof.
+  Time*'s opening, per the owner. At first only retired on paper, which was not enough: its
+  Ocarina echoes stayed in the playable build (a Great Tree, treehouses, a green-tunic child,
+  a shadowless protagonist, a friend who sends you off). Removed 2026-12-04; the engine proof is
+  now a neutral "proving ground" that says it is a test bed.
 
 ## Open questions
 
