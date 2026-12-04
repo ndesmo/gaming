@@ -32,7 +32,7 @@ export interface ChildRig {
 export interface ChildLook { tunic: number; tunicDark: number; hair: number; skin: number; coatLength: number; sword: boolean; ledger: boolean }
 
 export const PLAYER_LOOK: ChildLook = { tunic: PALETTE.tunic, tunicDark: PALETTE.tunicDark, hair: PALETTE.hair, skin: PALETTE.skin, coatLength: 0.42, sword: true, ledger: false };
-export const PELL_LOOK: ChildLook = { tunic: PALETTE.pellCoat, tunicDark: 0x5e2a20, hair: PALETTE.pellHair, skin: 0xd9a27a, coatLength: 0.62, sword: false, ledger: true };
+export const KEEPER_LOOK: ChildLook = { tunic: PALETTE.keeperCoat, tunicDark: 0x5e2a20, hair: PALETTE.keeperHair, skin: 0xd9a27a, coatLength: 0.62, sword: false, ledger: true };
 
 export function makeChild(look: ChildLook): ChildRig {
   const materials: THREE.MeshStandardMaterial[] = [];

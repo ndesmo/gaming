@@ -103,8 +103,6 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
     const g = new THREE.Group();
     g.position.set(lm.at.x, y, lm.at.z);
     g.scale.setScalar(lm.scale);
-    if (lm.kind === 'great-tree') buildGreatTree(g, physics, lm.at, y);
-    if (lm.kind === 'treehouse') buildTreehouse(g, physics, lm.at, y);
     if (lm.kind === 'canopy') buildCanopy(g, physics, lm.at, terrain);
     if (lm.kind === 'rocks') buildRocks(g, physics, lm.at, terrain, rng.fork('rocks'));
     group.add(g);
@@ -198,43 +196,6 @@ const mesh = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => 
   m.castShadow = m.receiveShadow = true;
   return m;
 };
-
-function buildGreatTree(g: THREE.Group, physics: Physics, at: { x: number; z: number }, y: number): void {
-  // The landmark visible from everywhere in the glade: an old tree far larger than the rest.
-  g.add(mesh(new THREE.CylinderGeometry(2.6, 4.4, 26, 9).translate(0, 13, 0), PALETTE.barkOld));
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.3;
-    const root = mesh(new THREE.CylinderGeometry(0.5, 1.3, 7, 5), PALETTE.barkOld, Math.cos(a) * 4.2, 1, Math.sin(a) * 4.2);
-    root.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
-    g.add(root);
-  }
-  const crowns: [number, number, number, number][] = [[0, 30, 0, 9], [-6, 26, 3, 6], [6, 27, -2, 6.5], [2, 33, 4, 5.5], [-3, 32, -5, 5]];
-  for (const [x, cy, z, r] of crowns) g.add(mesh(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.75, 1), PALETTE.leafDeep, x, cy, z));
-  physics.addCylinder({ x: at.x, y: y + 13, z: at.z }, 13, 3.8);
-}
-
-function buildTreehouse(g: THREE.Group, physics: Physics, at: { x: number; z: number }, y: number): void {
-  // The child's home: a hut on stilts in a lone tree, with a ladder down to the glade.
-  g.add(mesh(new THREE.CylinderGeometry(0.7, 1.0, 9, 7).translate(0, 4.5, 0), PALETTE.bark));
-  g.add(mesh(new THREE.IcosahedronGeometry(4.2, 1).scale(1, 0.7, 1), PALETTE.leaf, 0, 10.2, 0));
-  g.add(mesh(new THREE.BoxGeometry(5, 0.25, 5), PALETTE.woodDark, 0, 4.2, 0));
-  g.add(mesh(new THREE.BoxGeometry(3.2, 2.2, 3.0), PALETTE.wood, 0.3, 5.4, 0.2));
-  const roof = mesh(new THREE.ConeGeometry(2.9, 1.8, 4), PALETTE.thatch, 0.3, 7.4, 0.2);
-  roof.rotation.y = Math.PI / 4;
-  g.add(roof);
-  const lit = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.05), new THREE.MeshStandardMaterial({ color: PALETTE.lantern, emissive: PALETTE.lantern, emissiveIntensity: 1.4 }));
-  lit.position.set(0.3, 5.6, 1.72);
-  g.add(lit);
-  for (const [sx, sz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) {
-    g.add(mesh(new THREE.CylinderGeometry(0.12, 0.15, 4.2, 5).translate(0, 2.1, 0), PALETTE.woodDark, sx, 0, sz));
-    physics.addCylinder({ x: at.x + sx, y: y + 2.1, z: at.z + sz }, 2.1, 0.18);
-  }
-  // Ladder
-  for (let i = 0; i < 9; i++) g.add(mesh(new THREE.BoxGeometry(0.8, 0.06, 0.08), PALETTE.wood, 1.2, 0.4 + i * 0.45, 2.75));
-  g.add(mesh(new THREE.BoxGeometry(0.06, 4.2, 0.06), PALETTE.woodDark, 0.8, 2.1, 2.75));
-  g.add(mesh(new THREE.BoxGeometry(0.06, 4.2, 0.06), PALETTE.woodDark, 1.6, 2.1, 2.75));
-  physics.addCylinder({ x: at.x, y: y + 4.5, z: at.z }, 4.5, 0.9);
-}
 
 function buildCanopy(g: THREE.Group, physics: Physics, at: { x: number; z: number }, terrain: Terrain): void {
   // The dim ring: a ring of old trees whose joined crowns keep the sun off the stone beneath.

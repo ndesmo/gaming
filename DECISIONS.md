@@ -51,7 +51,9 @@ accept, amend or reject. Until accepted, the bibles hold it as *sketch*, not can
 ## D7. The round-1 glade is kept as the engine proof: proposed
 
 It exercises every system the real game needs (movement, camera, combat, puzzle, dialogue,
-cutscene, saves) and its automated playthrough is the harness's regression suite. It is
+cutscene, saves) and its automated playthrough is the harness's regression suite. Its
+round-1 content (all *Ocarina* echoes) was removed on 2026-12-04: it is now a neutral
+"proving ground" with a keeper who says it is a test bed (`design/PRIOR_ART.md`). It is
 replaced as real pieces of the game are built, and its tests are then ported to them.
 
 ## D8. One piece in production at a time, built to perfection: accepted (owner, 2026-12-04)
