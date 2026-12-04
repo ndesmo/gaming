@@ -47,7 +47,10 @@ python tools/agents.py run       # all roles until Ctrl+C
 
 Roles: **director** (plan and backlog), **maker** (builds: engineering, world, story, art, audio
 by label), **critic** (independent reviewer of every PR), **playtester** (plays each new build
-of main), **dreamer** (unconventional ideas, mostly parked by design). See `python tools/agents.py --help`.
+of main), **dreamer** (unconventional ideas, mostly parked by design), **talent** (staffing cases:
+hire, change or retire a role; the owner decides, see [`staffing/`](staffing/)). Who owns what
+and how work passes between roles: [`staffing/TEAM.md`](staffing/TEAM.md). See
+`python tools/agents.py --help`.
 
 **From a fork (anyone can do this).** You do not need write access to run a studio node:
 
