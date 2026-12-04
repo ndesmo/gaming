@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Requests for music the game needs. Generated music (e.g. Suno) can only be accepted if it was made on a plan that grants commercial rights and downloaded through the service; free-plan output is for personal, non-commercial use. See `.claude/skills/asset-request/SKILL.md`.
+        Requests for music the game needs. Generated music (e.g. Suno) can only be accepted if it was made on a paid plan (Suno Pro or Premier) by the person delivering it and downloaded through the service; free-plan output is for personal, non-commercial use and cannot be committed. See `.claude/skills/asset-request/SKILL.md`.
   - type: input
     id: purpose
     attributes: { label: Purpose, description: "What the track is for, and its cue id." }
@@ -42,4 +42,4 @@ body:
     attributes:
       label: Rights (for the contributor delivering the file)
       options:
-        - label: I have the right to redistribute this file in this public repository, under CC BY 4.0 or a compatible licence, and I state how it was made on this issue.
+        - label: I have the right to redistribute this file in this public repository under CC BY 4.0 (for generated music: I made it on a paid plan such as Suno Pro or Premier and downloaded it through the service), and I state on this issue how it was made.

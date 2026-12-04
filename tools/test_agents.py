@@ -65,6 +65,25 @@ class Settings(unittest.TestCase):
         self.assertNotIn("defaultMode", s)   # nothing else is carried over
         self.assertNotIn("hooks", agents.agent_settings(main))
 
+    def test_ask_rules_become_deny_rules_for_agents(self):
+        # The owner may approve work in their own session after confirming a prompt; agents may not.
+        main = json.dumps({"permissions": {"allow": ["Bash(gh issue edit*)"],
+                                            "deny": ["Bash(gh pr merge*)"],
+                                            "ask": ["Bash(gh issue edit *approved*)", "Bash(gh pr merge*)"]}})
+        s = agents.agent_settings(main)["permissions"]
+        self.assertIn("Bash(gh issue edit *approved*)", s["deny"])
+        self.assertEqual(s["deny"].count("Bash(gh pr merge*)"), 1)
+        self.assertNotIn("ask", s)
+
+    def test_repository_settings_never_let_agents_approve(self):
+        # Whatever main's settings say (deny or ask), the agents' payload denies approving work.
+        from pathlib import Path
+        main = (Path(__file__).resolve().parent.parent / ".claude" / "settings.json").read_text(encoding="utf-8")
+        deny = agents.agent_settings(main)["permissions"]["deny"]
+        for rule in ("Bash(gh issue edit *approved*)", "PowerShell(gh issue edit *approved*)",
+                     "Bash(gh issue create *approved*)", "PowerShell(gh issue create *approved*)"):
+            self.assertIn(rule, deny)
+
     def test_carries_main_hooks(self):
         hooks = {"PreToolUse": [{"matcher": "Bash|PowerShell",
                                  "hooks": [{"type": "command", "command": "python x"}]}]}

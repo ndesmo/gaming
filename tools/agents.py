@@ -34,7 +34,9 @@ models: `opus` for most roles and `sonnet` for the playtester. Change them with 
 
 Permissions: allow and deny rules are read from origin/main's .claude/settings.json (never from
 a PR branch) and passed with --settings, with --permission-mode auto and --permission-prompts
-none, so nothing ever waits on a prompt and the deny rules always apply.
+none, so nothing ever waits on a prompt and the deny rules always apply. Every "ask" rule there
+becomes a deny rule for agents: "ask" means a person confirms each time (the owner approving
+work in their own session, for example), and an unattended agent has no person to ask.
 """
 from __future__ import annotations
 
@@ -76,7 +78,8 @@ BLOCKING = re.compile(r"(\d+)\s+blocking finding", re.I)
 # keep one role from starving the others. Override with --daily-budgets and --pass-budgets.
 PASS_BUDGET_USD = {"maker": 6.0, "critic": 4.0, "director": 5.0, "playtester": 4.0,
                    "dreamer": 5.0}    # one pass is stopped here
-DAILY_BUDGET_USD = {"maker": 30.0, "critic": 15.0, "director": 8.0, "playtester": 10.0,
+# The critic reviews every PR head, so its cap matches the maker's (owner, 2026-12-04).
+DAILY_BUDGET_USD = {"maker": 30.0, "critic": 30.0, "director": 8.0, "playtester": 10.0,
                     "dreamer": 10.0}  # role pauses until midnight
 IDLE_NEXT = 60
 PAUSE_RECHECK = 10                  # minutes between checks while the owner has paused the agents
@@ -223,7 +226,10 @@ def agent_settings(main_settings_json: str) -> dict:
     hooks (such as a check on `git push`), so a branch cannot drop its own gates."""
     settings = json.loads(main_settings_json)
     perms = settings.get("permissions", {})
-    out = {"permissions": {"allow": perms.get("allow", []), "deny": perms.get("deny", []),
+    # "ask" rules need a person to confirm; for an unattended agent they are deny rules.
+    deny = list(perms.get("deny", []))
+    deny += [r for r in perms.get("ask", []) if r not in deny]
+    out = {"permissions": {"allow": perms.get("allow", []), "deny": deny,
                            "denyInsteadOfPrompting": True}}
     if settings.get("hooks"):
         out["hooks"] = settings["hooks"]
