@@ -103,7 +103,13 @@
       "Bash(python tools/*)",
       "PowerShell(python tools/*)",
       "Bash(python -m unittest*)",
-      "PowerShell(python -m unittest*)"
+      "PowerShell(python -m unittest*)",
+      "Bash(git push -u fork *)",
+      "Bash(git push fork *)",
+      "Bash(gh pr create --repo *)",
+      "PowerShell(git push -u fork *)",
+      "PowerShell(git push fork *)",
+      "PowerShell(gh pr create --repo *)"
     ],
     "deny": [
       "Edit(./.claude/settings.json)",
