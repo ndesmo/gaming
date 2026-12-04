@@ -78,3 +78,30 @@ quarter. The shield is blank because whose arms it bears is a story question (an
 or none). Secrets mend the shield; nothing raises maximum health by collecting pieces (that is
 the heart-container device). Chosen over a knotted cord, a guttering flame and no HUD at all.
 
+
+## D12. A talent role proposes changes to the team; the owner decides: proposed (2026-12-04)
+
+The owner asked for an agent that finds gaps in the agents' skills and "hires and fires". The
+studio has one as a sixth role, **talent**, which runs every 5 hours on a faster model with a
+$6 daily cap. It may only **make the case**: a job req, a role change or a termination case, as
+a document in `staffing/` in a PR. The critic reviews the case, and merging it is the owner's
+decision, since the merge bot cannot merge `staffing/`. An accepted case becomes a
+`Staffing: implement` issue, which the owner approves and the maker builds in an ordinary PR
+that the owner merges. Lazy approval never approves `Staffing:` issues.
+
+There is no reporting line between agents: every role answers to the owner, and the critic
+stays independent. [`staffing/TEAM.md`](staffing/TEAM.md) records each role's responsibilities
+and handoffs, and every accepted case updates it.
+
+Each case names a review date and how to tell whether it worked. Talent judges itself only
+through `python tools/staffing.py scorecard`, which reports:
+
+- the hit rate of its cases;
+- overdue reviews;
+- cases accepted and rejected;
+- how many passed the critic's first review.
+
+The critic reviews each outcome review.
+
+Talent may never propose powers to approve, merge or change settings for any role, nor more
+budget or powers for itself.

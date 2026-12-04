@@ -102,7 +102,7 @@ class ChildEnv(unittest.TestCase):
 
     def test_critic_token_only_for_critic(self):
         base = {"PATH": "x", "GH_TOKEN": "owner", "GITHUB_TOKEN": "ci"}
-        for role in ("director", "maker", "playtester", "dreamer"):
+        for role in ("director", "maker", "playtester", "dreamer", "talent"):
             env = agents.child_env(base, role, "bot")
             self.assertNotIn("GH_TOKEN", env, role)
             self.assertNotIn("GITHUB_TOKEN", env, role)
@@ -161,9 +161,12 @@ class Budgets(unittest.TestCase):
 
     def test_spec_values(self):
         self.assertEqual(agents.PASS_TIMEOUT, {"maker": 7200, "critic": 7200, "director": 3600,
-                                               "playtester": 5400, "dreamer": 7200})
+                                               "playtester": 5400, "dreamer": 7200,
+                                               "talent": 3600})
         self.assertEqual(agents.DEFAULT_NEXT, {"maker": 30, "critic": 20, "director": 720,
-                                               "playtester": 240, "dreamer": 360})
+                                               "playtester": 240, "dreamer": 360, "talent": 300})
+        self.assertEqual(agents.DAILY_BUDGET_USD["talent"], 6.0)
+        self.assertEqual(agents.PASS_BUDGET_USD["talent"], 2.0)
         self.assertEqual(agents.DAILY_BUDGET_USD["maker"], 30.0)
         self.assertEqual(agents.PASS_BUDGET_USD["critic"], 4.0)
 
@@ -192,7 +195,7 @@ class Budgets(unittest.TestCase):
 class Models(unittest.TestCase):
     def test_defaults_are_aliases_not_dated_ids(self):
         self.assertEqual(agents.DEFAULT_MODEL, "opus")
-        self.assertEqual(agents.ROLE_MODEL, {"playtester": "sonnet"})
+        self.assertEqual(agents.ROLE_MODEL, {"playtester": "sonnet", "talent": "sonnet"})
         src = (Path(__file__).resolve().parent / "agents.py").read_text(encoding="utf-8")
         self.assertNotRegex(src, r"claude-(opus|sonnet|haiku|fable)-\d")
 
@@ -237,10 +240,20 @@ class ParseResult(unittest.TestCase):
 
 class Roles(unittest.TestCase):
     def test_roles(self):
-        self.assertEqual(agents.ROLES, ("director", "maker", "critic", "playtester", "dreamer"))
+        self.assertEqual(agents.ROLES, ("director", "maker", "critic", "playtester", "dreamer",
+                                        "talent"))
+
+    def test_every_role_has_a_loop_skill(self):
+        skills = Path(__file__).resolve().parent.parent / ".claude" / "skills"
+        for role in agents.ROLES:
+            self.assertTrue((skills / f"{role}-loop" / "SKILL.md").exists(), role)
+
+    def test_talent_owns_staff_branches(self):
+        self.assertEqual(agents.pr_owner("staff/me/artist"), "talent")
 
     def test_critic_is_woken_by_pr_changing_roles_only(self):
-        self.assertEqual(set(agents.CHANGES_PRS), {"maker", "director", "playtester", "dreamer"})
+        self.assertEqual(set(agents.CHANGES_PRS), {"maker", "director", "playtester", "dreamer",
+                                                   "talent"})
         self.assertNotIn("critic", agents.CHANGES_PRS)
 
     def test_prechecked(self):
@@ -372,7 +385,8 @@ class Teardown(unittest.TestCase):
         self.assertIsNone(agents.teardown_refusal("", "agent/x", ""))
 
     def test_branch_cleanup_covers_every_agent_prefix(self):
-        self.assertEqual(set(agents.BRANCH_PREFIXES), {"agent/", "dream/", "playtest/", "direct/"})
+        self.assertEqual(set(agents.BRANCH_PREFIXES), {"agent/", "dream/", "playtest/", "direct/",
+                                                      "staff/"})
 
 
 class Board(unittest.TestCase):
@@ -556,6 +570,35 @@ class PrTroubles(unittest.TestCase):
                self.pr(3, "agent/me/c", checks=()),
                self.pr(4, "site/x", mergeable="CONFLICTING", checks=("FAILURE",))]
         self.assertEqual(agents.pr_troubles(prs), [])
+
+
+
+class TalentDigest(unittest.TestCase):
+    NOW = dt.datetime(2026, 12, 8, 12, 0)
+
+    def rec(self, role, hours, cost, result="did a thing", subtype="success", code=0):
+        return {"role": role, "started": (self.NOW - dt.timedelta(hours=hours)).isoformat(),
+                "cost_usd": cost, "minutes": 10, "result": result, "subtype": subtype,
+                "exit_code": code, "stderr_tail": "secret-ish", "model_usage": {}}
+
+    def test_spend_outcomes_and_window(self):
+        recs = [self.rec("maker", 2, 3.0), self.rec("maker", 30, 4.0),
+                self.rec("maker", 200, 99.0),       # older than 7 days: left out
+                self.rec("critic", 1, 1.0, subtype="error_max_budget_usd")]
+        d = agents.talent_digest(recs, {"maker": {"status": "ok"}}, self.NOW)
+        m = d["roles"]["maker"]
+        self.assertEqual((m["passes_7d"], m["usd_7d"], m["usd_24h"]), (2, 7.0, 3.0))
+        self.assertEqual(m["status"], "ok")
+        self.assertEqual(d["roles"]["critic"]["outcomes_7d"], {"error_max_budget_usd": 1})
+        self.assertEqual(set(d["roles"]), set(agents.ROLES))
+
+    def test_summaries_are_trimmed_latest_first_kept_and_no_stderr(self):
+        recs = [self.rec("dreamer", h, 0.1, result=f"r{h}" + "x" * 2000) for h in range(1, 10)]
+        latest = agents.talent_digest(recs, {}, self.NOW)["roles"]["dreamer"]["latest"]
+        self.assertEqual(len(latest), agents.DIGEST_RESULTS)
+        self.assertTrue(latest[-1]["result"].startswith("r1x"))
+        self.assertTrue(all(len(x["result"]) <= agents.DIGEST_CHARS for x in latest))
+        self.assertNotIn("secret-ish", json.dumps(agents.talent_digest(recs, {}, self.NOW)))
 
 
 if __name__ == "__main__":
