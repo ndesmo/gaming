@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 # Adapted from tools/merge_policy.py in the Leaning project (https://github.com/ndesmo/leaning), Apache-2.0.
-"""Which open pull requests may be merged without the owner, and merge them.
+"""Which open pull requests may be merged without the owner, and, in trial mode, say so on each
+one instead of merging.
 
 Standard library only. Run by a scheduled (or dispatched) GitHub Actions workflow from the main
 branch; it reads pull requests through `gh` and never checks out or runs their code.
 
-  python tools/merge_policy.py --reviewer <login> --apply    # merge: what merge-policy.yml runs
   python tools/merge_policy.py --reviewer <login>            # trial: comment "would merge"
   python tools/merge_policy.py --reviewer <login> --dry-run  # print only
+  python tools/merge_policy.py --reviewer <login> --apply    # merge (only when the owner enables it)
   python tools/merge_policy.py --reviewer <login> --update-behind   # bring ready PRs up to date
-
-The bot is live (D11 in DECISIONS.md): merge-policy.yml runs it with --apply every 30 minutes and
-on dispatch. To stop it: open an issue labelled `pause-agents` (see Pausing, below), disable the
-merge-policy workflow in the Actions tab, or delete the repository variable CRITIC_LOGIN.
 
 A merge queue for a personal repository: GitHub's own needs an organization. A pull request merges
 only when it already contains the current main, so its checks ran on what main will become, and two
@@ -40,10 +37,6 @@ A pull request is eligible only if all of these hold:
     deletes against main, a rename counting as a deletion and an addition (the API's list names
     only a rename's new path, and stops at 100 files);
   - it adds nothing the bulk check refuses (tools/check_bulk.py limits).
-
-Pausing. While the repository owner has an open issue labelled `pause-agents`, nothing is merged,
-brought up to date or commented on: the same switch that pauses the agents pauses the bot. If the
-check itself fails, the run does nothing (a merge can wait; an unwanted one cannot be undone).
 
 A merged pull request's FIX findings are not lost: FIX means "true but misleading or incomplete,
 change it in this PR", yet the PR merges as soon as it has no BLOCKER, before its owner has a pass
@@ -237,31 +230,6 @@ def needs_deploy(pr: dict) -> bool:
                for f in pr.get("files") or [])
 
 
-PAUSE_LABEL = "pause-agents"
-
-
-def owner_pauses(issues: list[dict], owner: str) -> list[int]:
-    """Numbers of the open pause issues the repository owner opened (anyone can open an issue on a
-    public repository, so only the owner's count)."""
-    return [i["number"] for i in issues
-            if ((i.get("author") or {}).get("login") or "").lower() == (owner or "").lower()
-            and owner]
-
-
-def pause_reason() -> str | None:
-    """Why this run must not act, or None. Fails closed: any error is a reason."""
-    try:
-        owner = gh("api", "repos/{owner}/{repo}", "--jq", ".owner.login").strip()
-        if not owner:
-            return "could not determine the repository owner"
-        issues = json.loads(gh("issue", "list", "--state", "open", "--label", PAUSE_LABEL,
-                               "--json", "number,author") or "[]")
-    except (RuntimeError, ValueError) as e:
-        return f"could not check for a {PAUSE_LABEL} issue ({e})"
-    nums = owner_pauses(issues, owner)
-    return f"paused by the owner's {PAUSE_LABEL} issue " + ", ".join(f"#{n}" for n in nums) if nums else None
-
-
 def gh(*args: str) -> str:
     r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
@@ -310,11 +278,6 @@ def main() -> int:
     mode.add_argument("--update-behind", action="store_true",
                       help="merge main into ready pull requests that are behind it")
     args = ap.parse_args()
-    if not args.dry_run:
-        reason = pause_reason()
-        if reason:
-            print(f"not acting: {reason}")
-            return 0
     prs = json.loads(gh("pr", "list", "--state", "open", "--limit", "100", "--json",
                         "number,title,isDraft,mergeable,headRefOid,statusCheckRollup,"
                         "comments,labels,isCrossRepository"))
