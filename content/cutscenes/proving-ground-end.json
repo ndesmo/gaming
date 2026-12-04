@@ -1,0 +1,50 @@
+{
+  "id": "proving-ground-end",
+  "skippable": true,
+  "endsWith": "slice-complete",
+  "steps": [
+    {
+      "do": "camera",
+      "from": [
+        40,
+        4.5,
+        -18
+      ],
+      "to": [
+        39,
+        2.6,
+        -21.5
+      ],
+      "look": [
+        36.5,
+        0.4,
+        -25
+      ],
+      "seconds": 3.5
+    },
+    {
+      "do": "wait",
+      "seconds": 0.8
+    },
+    {
+      "do": "say",
+      "speaker": "narrator",
+      "text": "The seal sinks into the ground. Below it, steps lead down into nothing yet built.",
+      "seconds": 3.6
+    },
+    {
+      "do": "fade",
+      "to": 1,
+      "seconds": 2.0
+    },
+    {
+      "do": "flag",
+      "set": "slice-complete"
+    },
+    {
+      "do": "title",
+      "text": "End of the proving ground",
+      "seconds": 4.0
+    }
+  ]
+}
