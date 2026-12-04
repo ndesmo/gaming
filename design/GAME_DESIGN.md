@@ -81,5 +81,6 @@ with migrations, so a player's progress survives updates.
 
 ## Difficulty and accessibility
 
-Hearts as health; checkpoints at room entrances (*planned*); options for invert-Y, lock-on
+Health as the four quarters of a heraldic shield, blank until the story gives it arms
+(DECISIONS.md D10); no collectible maximum-health pieces; checkpoints at room entrances (*planned*); options for invert-Y, lock-on
 toggle, reduced shake, text size and volume (implemented); subtitles for all speech.

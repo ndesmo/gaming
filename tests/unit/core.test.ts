@@ -39,13 +39,19 @@ describe('terrain', () => {
 
 describe('saves', () => {
   const current: SaveData = { version: SAVE_VERSION, region: 'glade', position: { x: 1, y: 2, z: 3 }, yaw: 0, health: 3, maxHealth: 4, flags: ['met-pell'], playTime: 10, lantern: { carried: true, socket: null, x: 1, z: 3 } };
-  it('migrates a v1 save (quarter hearts, no lantern) forward', () => {
+  it('migrates a v1 save (quarter units, no lantern) forward', () => {
     const v1 = { version: 1, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 12, maxHealth: 16, flags: ['met-pell'], playTime: 5 };
     const s = migrate(v1);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.health).toBe(3);
     expect(s.maxHealth).toBe(4);
     expect(s.lantern.carried).toBe(false);
+  });
+  it('migrates a v2 save (whole units) to shield quarters', () => {
+    const s = migrate({ ...current, version: 2, health: 2, maxHealth: 3 });
+    expect(s.version).toBe(3);
+    expect(s.maxHealth).toBe(4);
+    expect(s.health).toBe(3);
   });
   it('refuses saves from a newer build rather than corrupting them', () => {
     expect(() => migrate({ ...current, version: SAVE_VERSION + 1 })).toThrow(/newer/);

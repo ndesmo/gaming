@@ -1,5 +1,5 @@
 /**
- * The interface, as plain DOM over the canvas: hearts, the context prompt, dialogue, subtitles,
+ * The interface, as plain DOM over the canvas: the health shield, the context prompt, dialogue, subtitles,
  * fades, title cards, the lock-on marker and the pause menu. Text is real text (readable by screen
  * readers, sharp at any scale); the look follows design/ART_DIRECTION.md, "Interface".
  */
@@ -16,7 +16,7 @@ const el = (tag: string, cls: string, parent: HTMLElement) => {
 
 export class Hud {
   readonly root: HTMLElement;
-  private hearts: HTMLElement;
+  private shield: HTMLElement;
   private prompt: HTMLElement;
   private dialogue: HTMLElement;
   private speaker: HTMLElement;
@@ -31,8 +31,8 @@ export class Hud {
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'hud', parent);
-    this.hearts = el('div', 'hearts', this.root);
-    this.hearts.setAttribute('aria-label', 'health');
+    this.shield = el('div', 'shield', this.root);
+    this.shield.setAttribute('role', 'img');
     this.prompt = el('div', 'prompt', this.root);
     this.reticle = el('div', 'reticle', this.root);
     this.dialogue = el('div', 'dialogue', this.root);
@@ -50,10 +50,10 @@ export class Hud {
 
   setHealth(h: number, max: number): void {
     const want = `${h}/${max}`;
-    if (this.hearts.dataset.v === want) return;
-    this.hearts.dataset.v = want;
-    this.hearts.innerHTML = '';
-    for (let i = 0; i < max; i++) el('span', i < h ? 'heart full' : 'heart', this.hearts);
+    if (this.shield.dataset.v === want) return;
+    this.shield.dataset.v = want;
+    this.shield.setAttribute('aria-label', `shield: ${h} of ${max} quarters whole`);
+    this.shield.innerHTML = shieldSvg(h, max);
   }
 
   setPrompt(text: string | null): void {
@@ -144,4 +144,31 @@ export class Hud {
   hideMenu(): void { this.menu.classList.remove('show'); }
 
   applyOptions(o: Options): void { this.root.style.setProperty('--text-scale', String(o.textScale)); }
+}
+
+/**
+ * Health as heraldry: a blank heater shield quartered by a cross. Each hit cracks one quarter,
+ * losing the base before the chief (the top) so the last quarter left is the dexter chief, the
+ * place of honour. Whose arms the shield will bear is a story question, so for now it is blank.
+ * Lost quarters change shape (a crack) as well as colour, so the state never relies on colour alone.
+ */
+export function shieldSvg(h: number, max: number): string {
+  // Quarters in the order they are kept: dexter chief, sinister chief, dexter base, sinister base.
+  const quarters = [
+    'M4 4 H24 V24 H4 Z',
+    'M24 4 H44 V24 H24 Z',
+    'M4 24 H24 V52 C14 49 6 42 4 30 Z',
+    'M24 24 H44 V30 C42 42 34 49 24 52 Z',
+  ];
+  const crack = ['M9 9 L15 15 L12 19 L19 22', 'M39 9 L33 14 L36 18 L29 22', 'M9 29 L15 33 L12 38 L18 44', 'M39 29 L33 34 L36 38 L30 45'];
+  const n = Math.min(quarters.length, Math.max(1, max));
+  let body = '';
+  for (let i = 0; i < n; i++) {
+    const whole = i < h;
+    body += `<path class="q ${whole ? 'whole' : 'lost'}" d="${quarters[i]}"/>`;
+    if (!whole) body += `<path class="crack" d="${crack[i]}"/>`;
+  }
+  return `<svg viewBox="0 0 48 56" aria-hidden="true"><defs><clipPath id="shield-clip"><path d="M4 4 H44 V30 C42 44 32 51 24 54 C16 51 6 44 4 30 Z"/></clipPath></defs>` +
+    `<g clip-path="url(#shield-clip)">${body}<path class="cross" d="M24 4 V54 M4 24 H44"/></g>` +
+    `<path class="rim" d="M4 4 H44 V30 C42 44 32 51 24 54 C16 51 6 44 4 30 Z"/></svg>`;
 }

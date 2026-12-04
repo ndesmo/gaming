@@ -49,8 +49,9 @@ export class Player {
   state: PlayerState = 'move';
   stateTime = 0;
   combo = 0;
-  health = 3;
-  maxHealth = 3;
+  /** Health is the four quarters of the player's shield (the HUD draws it as heraldry). */
+  health = 4;
+  maxHealth = 4;
   invuln = 0;
   guarding = false;
   guardHeldFor = 0;

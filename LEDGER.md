@@ -19,6 +19,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 | Content validation (schemas, references, orphan flags) | tested | [verified: npm run validate; core.test.ts] |
 | Glade prototype, start to end | tested | [verified: slice.spec.ts "the whole slice" (about 47 s of simulated play)] |
 | Placeholder audio (synthesised ambience and cues) | implemented | none: placeholder only |
+| Health as a quartered heraldic shield (replaces hearts) | implemented | [verified: slice.spec.ts boot test (4 quarters); core.test.ts v2 to v3 save migration] |
 | Direction F, *the Becalmed* (fort by the sea) | proposed | [proposal: design/directions.md] |
 
 ## Known weaknesses
@@ -27,6 +28,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 |---|---|---|
 | The prototype's setting and story are retired; nothing of the real opening exists yet | major | owner feedback, 2026-12-04 |
 | No human has played anything yet: there is no evidence about feel or fun | major | none exists |
+| At the start view the camera sits almost against the Great Tree trunk, so most of the frame is dark bark | major | [human: owner screenshot, 2026-12-04] |
 | The Great Tree is a plain cylinder; its crown is out of frame at the start view | minor | [observed: .captures/after-1/start.png] |
 | The canopy reads as a mushroom, not a tree | minor | [agent-judgment, from .captures/after-1/glade.png] |
 | Looking toward the low sun, the scene is dark and muddy | minor | [observed: .captures/after-1/start-reverse.png] |
@@ -49,6 +51,8 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 - **A time jump as direction F's engine** (sail into the fog, come home years later): the
   owner rejected it as a literal lift of *Ocarina*'s seven-year jump; withdrawn with the items
   that echoed Zelda's (sling, grapnel, tide bell, mirror). The prior-art register now guards this.
+- **Hearts as health, and a secret that raised maximum health**: listed by the studio as a
+  genre convention; the owner found it a Zelda rip-off. Replaced by the heraldic shield (D10).
 - **Round-1 creative direction (ageless children in a forest)**: too close to *Ocarina of
   Time*'s opening, per the owner. Kept only as the engine proof.
 

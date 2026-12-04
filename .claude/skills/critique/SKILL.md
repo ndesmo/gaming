@@ -32,8 +32,10 @@ overwritten? Does each character sound like themselves and no one else?"
 
 For creative work (a mechanic, item, character, place, story beat or dungeon), add an
 **originality** reviewer: "Name the closest existing games, films and books this resembles, and
-how closely. Is it a genre convention (lock-on, an item per dungeon, hearts) or a signature
-device of one work (an age-switching time jump, a hookshot, warp songs, a fairy guide)? A renamed
+how closely. Is it a genre convention (lock-on, an item per dungeon, a hub) or a signature
+device of one work (an age-switching time jump, a hookshot, warp songs, a fairy guide, hearts
+or heart containers)? When unsure, treat it as signature: the owner has twice found echoes the
+studio called conventions. A renamed
 signature device blocks." Check its answer against `design/PRIOR_ART.md`: a new signature device
 not listed there, with its precedents and our difference, blocks the PR.
 

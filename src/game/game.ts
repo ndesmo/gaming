@@ -442,8 +442,8 @@ export class Game {
       for (const f of branch.sets) {
         const fresh = this.setFlag(f);
         const secret = this.region.secrets.find((s) => s.flag === f);
-        if (fresh && secret?.reward === 'heart') {
-          this.player.maxHealth += 1;
+        if (fresh && secret?.reward === 'mend') {
+          // A secret mends the shield. Secrets never raise maximum health (design/PRIOR_ART.md).
           this.player.health = this.player.maxHealth;
           this.cue('secret');
           this.log('secret-found', { id: secret.id });

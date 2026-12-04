@@ -16,11 +16,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e0d12; col
 body.loaded #loading { opacity: 0; pointer-events: none; }
 
 .hud { position: absolute; inset: 0; font-size: calc(18px * var(--text-scale)); }
-.hearts { position: absolute; top: 22px; left: 26px; display: flex; gap: 6px; }
-.heart { width: 22px; height: 20px; position: relative; opacity: 0.35; }
-.heart::before { content: "♥"; position: absolute; inset: -6px 0 0 0; font-size: 26px; line-height: 1; color: #d9583b; text-shadow: 0 1px 2px #000; }
-.heart.full { opacity: 1; }
-.hud[data-mode="title"] .hearts, .hud[data-mode="cutscene"] .hearts, .hud[data-mode="ended"] .hearts { opacity: 0; }
+.shield { position: absolute; top: 20px; left: 24px; width: 44px; height: 52px; filter: drop-shadow(0 1px 2px #000a); transition: opacity .3s; }
+.shield svg { width: 100%; height: 100%; display: block; }
+.shield .q.whole { fill: #e9dfc6; }
+.shield .q.lost { fill: #2b2a2e; fill-opacity: .55; }
+.shield .crack { fill: none; stroke: #e9dfc6; stroke-width: 1.4; stroke-linejoin: round; opacity: .55; }
+.shield .cross { stroke: #6b5a3e; stroke-width: 2.2; }
+.shield .rim { fill: none; stroke: #c9a45c; stroke-width: 2.4; stroke-linejoin: round; }
+.hud[data-mode="title"] .shield, .hud[data-mode="cutscene"] .shield, .hud[data-mode="ended"] .shield { opacity: 0; }
 
 .prompt { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); padding: 0.45em 1.1em; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; opacity: 0; transition: opacity 0.2s; letter-spacing: 0.04em; }
 .prompt.show { opacity: 1; }
