@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Rng } from '../../src/engine/rng';
 import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
+import { shieldSvg } from '../../src/ui/hud';
+import { Player } from '../../src/game/player';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
 import { chooseBranch, Conversation, CutscenePlayer, Flags } from '../../src/game/story';
 import { Cutscene, Dialogue, Region } from '../../src/content/schema';
@@ -132,5 +134,36 @@ describe('content validation', () => {
     const r = raw();
     r.regions[0].npcs[0].dialogue = 'nobody';
     expect(validateContent(r).join('\n')).toMatch(/missing dialogue nobody/);
+  });
+});
+
+describe('the health shield', () => {
+  const count = (svg: string, cls: string) => svg.split(`class="${cls}"`).length - 1;
+  it('draws whole and cracked quarters by shape, not only colour', () => {
+    const svg = shieldSvg(2, 4);
+    expect(count(svg, 'q whole')).toBe(2);
+    expect(count(svg, 'q lost')).toBe(2);
+    expect(count(svg, 'crack')).toBe(2);
+    expect(count(svg, 'ward')).toBe(0);
+    expect(count(shieldSvg(4, 4, true), 'ward')).toBe(1);
+  });
+  it('a ward absorbs exactly one blow', () => {
+    const noop = () => {};
+    const p = new Player({ swing: noop, hitWindow: noop, dodged: noop, hurt: noop, blocked: noop, warded: noop, down: noop });
+    p.ward = true;
+    expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+    expect(p.health).toBe(4);
+    expect(p.ward).toBe(false);
+    p.invuln = 0;
+    expect(p.receiveHit(0, 1, 1)).toBe('hurt');
+    expect(p.health).toBe(3);
+  });
+});
+
+describe('save robustness', () => {
+  it('never produces NaN health from malformed old saves', () => {
+    const s = migrate({ version: 2, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 'x', maxHealth: null, flags: [], playTime: 0, lantern: { carried: false, socket: null, x: 0, z: 0 } });
+    expect(Number.isFinite(s.health)).toBe(true);
+    expect(s.maxHealth).toBe(4);
   });
 });

@@ -73,7 +73,7 @@ export const Region = z.object({
     lanternStart: Vec2,
     solvesFlag: Id,
   }),
-  secrets: z.array(z.object({ id: Id, at: Vec2, radius: z.number().positive(), dialogue: Id, flag: Id, reward: z.enum(['mend', 'none']) })),
+  secrets: z.array(z.object({ id: Id, at: Vec2, radius: z.number().positive(), dialogue: Id, flag: Id, reward: z.enum(['ward', 'mend', 'none']) })),
   exit: z.object({ at: Vec2, radius: z.number().positive(), requires: Id, cutscene: Id }),
 });
 

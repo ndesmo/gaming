@@ -33,6 +33,7 @@ export class Hud {
     this.root = el('div', 'hud', parent);
     this.shield = el('div', 'shield', this.root);
     this.shield.setAttribute('role', 'img');
+    this.shield.setAttribute('aria-label', 'shield');
     this.prompt = el('div', 'prompt', this.root);
     this.reticle = el('div', 'reticle', this.root);
     this.dialogue = el('div', 'dialogue', this.root);
@@ -48,12 +49,13 @@ export class Hud {
     this.menu = el('div', 'menu', this.root);
   }
 
-  setHealth(h: number, max: number): void {
-    const want = `${h}/${max}`;
+  setHealth(h: number, max: number, ward = false): void {
+    const want = `${h}/${max}/${ward}`;
     if (this.shield.dataset.v === want) return;
     this.shield.dataset.v = want;
-    this.shield.setAttribute('aria-label', `shield: ${h} of ${max} quarters whole`);
-    this.shield.innerHTML = shieldSvg(h, max);
+    this.shield.setAttribute('aria-label', `shield: ${h} of ${max} quarters whole${ward ? ', warded' : ''}`);
+    this.shield.classList.toggle('warded', ward);
+    this.shield.innerHTML = shieldSvg(h, max, ward);
   }
 
   setPrompt(text: string | null): void {
@@ -152,7 +154,7 @@ export class Hud {
  * place of honour. Whose arms the shield will bear is a story question, so for now it is blank.
  * Lost quarters change shape (a crack) as well as colour, so the state never relies on colour alone.
  */
-export function shieldSvg(h: number, max: number): string {
+export function shieldSvg(h: number, max: number, ward = false): string {
   // Quarters in the order they are kept: dexter chief, sinister chief, dexter base, sinister base.
   const quarters = [
     'M4 4 H24 V24 H4 Z',
@@ -168,7 +170,8 @@ export function shieldSvg(h: number, max: number): string {
     body += `<path class="q ${whole ? 'whole' : 'lost'}" d="${quarters[i]}"/>`;
     if (!whole) body += `<path class="crack" d="${crack[i]}"/>`;
   }
-  return `<svg viewBox="0 0 48 56" aria-hidden="true"><defs><clipPath id="shield-clip"><path d="M4 4 H44 V30 C42 44 32 51 24 54 C16 51 6 44 4 30 Z"/></clipPath></defs>` +
+  return `<svg viewBox="0 0 48 58" aria-hidden="true"><defs><clipPath id="shield-clip"><path d="M4 4 H44 V30 C42 44 32 51 24 54 C16 51 6 44 4 30 Z"/></clipPath></defs>` +
     `<g clip-path="url(#shield-clip)">${body}<path class="cross" d="M24 4 V54 M4 24 H44"/></g>` +
+    (ward ? `<path class="ward" d="M1 1 H47 V30 C45 46 33 54 24 57 C15 54 3 46 1 30 Z"/>` : '') +
     `<path class="rim" d="M4 4 H44 V30 C42 44 32 51 24 54 C16 51 6 44 4 30 Z"/></svg>`;
 }

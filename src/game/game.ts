@@ -99,6 +99,7 @@ export class Game {
       dodged: () => { this.cue('dodge'); this.log('dodge'); },
       hurt: () => { this.cue('hurt'); this.shake(0.8); this.log('player-hurt', { health: this.player.health }); },
       blocked: (parry) => { this.cue(parry ? 'parry' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block'); if (parry) this.hitstop = 0.1; },
+      warded: () => { this.cue('block'); this.shake(0.5); this.log('ward-broke'); },
       down: () => { this.log('player-down'); this.downTimer = 0; },
     });
 
@@ -442,8 +443,10 @@ export class Game {
       for (const f of branch.sets) {
         const fresh = this.setFlag(f);
         const secret = this.region.secrets.find((s) => s.flag === f);
-        if (fresh && secret?.reward === 'mend') {
-          // A secret mends the shield. Secrets never raise maximum health (design/PRIOR_ART.md).
+        if (fresh && secret?.reward === 'ward') {
+          // A secret wards the shield: the next blow is absorbed. Secrets never raise maximum
+          // health: an owner decision (DECISIONS.md D10).
+          this.player.ward = true;
           this.player.health = this.player.maxHealth;
           this.cue('secret');
           this.log('secret-found', { id: secret.id });
@@ -521,7 +524,7 @@ export class Game {
     return {
       version: SAVE_VERSION, region: this.region.id,
       position: { x: p.x, y: p.y, z: p.z }, yaw: p.yaw,
-      health: p.health, maxHealth: p.maxHealth,
+      health: p.health, maxHealth: p.maxHealth, ward: p.ward,
       flags: this.flags.list(), playTime: this.playTime,
       lantern: { ...this.lantern },
     };
@@ -537,7 +540,7 @@ export class Game {
     for (const f of s.flags) this.flags.add(f);
     const p = this.player;
     p.x = s.position.x; p.y = s.position.y; p.z = s.position.z; p.yaw = s.yaw;
-    p.maxHealth = s.maxHealth; p.health = Math.max(1, s.health);
+    p.maxHealth = s.maxHealth; p.health = Math.max(1, s.health); p.ward = s.ward === true;
     this.physics.teleportCharacter(s.position);
     this.cam.yaw = s.yaw;
     this.playTime = s.playTime;
@@ -572,7 +575,7 @@ export class Game {
     }
 
     // HUD
-    this.hud.setHealth(p.health, p.maxHealth);
+    this.hud.setHealth(p.health, p.maxHealth, p.ward);
     this.hud.setPrompt(this.mode === 'play' ? this.prompt : null);
     const c = this.conversation;
     if (this.mode === 'dialogue' && c) this.hud.setDialogue(this.opts.content.speakers[c.line.speaker] ?? { name: c.line.speaker, color: '#ffffff' }, c.line.text.slice(0, Math.floor(c.revealed)), c.fullyShown);
@@ -702,7 +705,7 @@ export class Game {
     return {
       tick: this.loop.ticks,
       mode: this.mode,
-      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, health: p.health, maxHealth: p.maxHealth, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
+      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },
       lockTarget: this.lockTarget?.id ?? null,
       enemies: this.briars.map(({ b }) => ({ id: b.id, state: b.state, health: b.health, x: round(b.x), z: round(b.z) })),

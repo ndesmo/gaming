@@ -22,6 +22,8 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .shield .q.lost { fill: #2b2a2e; fill-opacity: .55; }
 .shield .crack { fill: none; stroke: #e9dfc6; stroke-width: 1.4; stroke-linejoin: round; opacity: .55; }
 .shield .cross { stroke: #6b5a3e; stroke-width: 2.2; }
+.shield .ward { fill: none; stroke: #f3d27a; stroke-width: 2; stroke-dasharray: 3 2; }
+.shield.warded { filter: drop-shadow(0 0 4px #f3d27a99) drop-shadow(0 1px 2px #000a); }
 .shield .rim { fill: none; stroke: #c9a45c; stroke-width: 2.4; stroke-linejoin: round; }
 .hud[data-mode="title"] .shield, .hud[data-mode="cutscene"] .shield, .hud[data-mode="ended"] .shield { opacity: 0; }
 
