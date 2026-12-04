@@ -132,7 +132,7 @@ export class Hud {
     row('Text size', range('textScale', 0.8, 1.6));
     row('Invert camera vertically', check('invertY'));
     row('Target lock toggles (off: hold)', check('lockToggle'));
-    row('Reduce camera shake', check('reduceShake'));
+    row('Reduce camera shake and hit pauses', check('reduceShake'));
     const controls = el('div', 'controls', this.menu);
     controls.innerHTML = '<b>WASD</b> move · <b>mouse / arrows</b> camera · <b>J / click</b> attack · <b>Space</b> dodge · <b>Shift / right-click</b> guard (tap just before a hit to parry) · <b>Q</b> target · <b>E</b> interact · <b>Esc</b> pause';
     const b = el('button', '', this.menu) as HTMLButtonElement;

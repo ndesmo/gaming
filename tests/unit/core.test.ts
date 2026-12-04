@@ -5,6 +5,7 @@ import { Rng } from '../../src/engine/rng';
 import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
 import { shieldSvg } from '../../src/ui/hud';
 import { Player } from '../../src/game/player';
+import { Briar, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
 import { chooseBranch, Conversation, CutscenePlayer, Flags } from '../../src/game/story';
 import { Cutscene, Dialogue, Region } from '../../src/content/schema';
@@ -165,5 +166,23 @@ describe('save robustness', () => {
     const s = migrate({ version: 2, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 'x', maxHealth: null, flags: [], playTime: 0, lantern: { carried: false, socket: null, x: 0, z: 0 } });
     expect(Number.isFinite(s.health)).toBe(true);
     expect(s.maxHealth).toBe(4);
+  });
+});
+
+describe('hitstop', () => {
+  const target = { x: 0, z: 1.5, receiveHit: () => 'hurt' as const };
+  const noop = () => {};
+  it('holds a briar in place and in time, then lets it go', () => {
+    const b = new Briar('b', 0, 0, { telegraph: noop, lunge: noop, hurt: noop, died: noop });
+    b.update(1 / 60, target, () => false, noop);
+    expect(b.state).toBe('approach');
+    const t0 = b.stateTime, x0 = b.x, z0 = b.z;
+    b.hitstop = HITSTOP.hit;
+    let held = 0;
+    while (b.hitstop > 0) { b.update(1 / 60, target, () => false, noop); held++; }
+    expect(held).toBe(Math.ceil(HITSTOP.hit * 60));
+    expect([b.stateTime, b.x, b.z]).toEqual([t0, x0, z0]);
+    b.update(1 / 60, target, () => false, noop);
+    expect(b.stateTime).toBeGreaterThan(t0);
   });
 });
