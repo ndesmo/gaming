@@ -144,9 +144,10 @@ def console_python(exe: str = sys.executable) -> str:
 
 
 def run(cmd: list[str], cwd: Path | None = None, timeout: float | None = None,
-        env: dict | None = None) -> subprocess.CompletedProcess:
+        env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, creationflags=NO_WINDOW)
+                          errors="replace", timeout=timeout, env=env, input=stdin,
+                          creationflags=NO_WINDOW)
 
 
 def git(wt: Path, *args: str) -> subprocess.CompletedProcess:
@@ -350,8 +351,11 @@ def is_orphan_pass(command_line: str, role: str) -> bool:
 
 
 # The project's critic identity (a machine account) is held only on trusted maintainer nodes, in
-# a file outside every worktree. Only critic passes get it, as GH_TOKEN, so their verdicts are
-# posted under that account and a merge workflow can trust them; other roles never see it.
+# a file outside every worktree. No pass ever gets its token, the critic's included: a critic pass
+# runs the pull request's own code (npm ci, tests, captures), and anything in its environment is
+# readable by that code. The critic writes what it wants posted in its final message, which code
+# it runs cannot write to, and the supervisor posts it under the critic account afterwards
+# (parse_critic_posts, post_for_critic), so a merge workflow can trust the account's verdicts.
 CRITIC_TOKEN_FILE = Path.home() / ".config" / "gaming-studio" / "critic-token"
 TOKEN_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 
@@ -364,15 +368,117 @@ def critic_token(path: Path | None = None) -> str | None:
     return token or None
 
 
-def child_env(base: dict, role: str = "", token: str | None = None) -> dict:
-    """A pass's environment: no parent-session markers and no GitHub token from the parent, so
-    each pass uses gh's own login; a critic pass gets the critic identity's token if given."""
+def child_env(base: dict, role: str = "", critic_login: str | None = None) -> dict:
+    """A pass's environment: no parent-session markers and no GitHub token at all, so every pass
+    uses gh's own login. A critic pass is told the critic account's login (not a secret), so it
+    can tell which reviews are its own; it never gets that account's token."""
     env = {k: v for k, v in base.items() if k not in STRIP_ENV and k not in TOKEN_ENV}
     env["CLAUDE_CODE_FORCE_SESSION_PERSISTENCE"] = "1"   # keep transcripts for status/auditing
     env["AGENT_SUPERVISOR"] = "1"
-    if role == "critic" and token:
+    env.pop("CRITIC_LOGIN", None)
+    if role == "critic" and critic_login:
+        env["CRITIC_LOGIN"] = critic_login
+    return env
+
+
+def posting_env(base: dict, token: str | None) -> dict:
+    """The supervisor's own environment for posting as the critic account: never a pass's."""
+    env = child_env(base)
+    if token:
         env["GH_TOKEN"] = token
     return env
+
+
+# What a critic pass asks the supervisor to post, as blocks in its final message:
+#
+#   =====critic-review pr=<number> sha=<40-hex head commit>=====
+#   <the review comment, without the marker line>
+#   =====end=====
+#   =====critic-issue=====
+#   <title on the first line>
+#   <the issue body>
+#   =====end=====
+POST_OPEN = re.compile(r"^={5}critic-(review|issue)((?: .*?)?)={5}[ ]*$")
+POST_END = re.compile(r"^={5}end={5}[ ]*$")
+POST_PR = re.compile(r"(?:^|[ ])pr=([0-9]{1,9})(?:[ ]|$)")
+POST_SHA = re.compile(r"(?:^|[ ])sha=([0-9a-f]{40})(?:[ ]|$)")
+MAX_CRITIC_ISSUES = 5
+
+
+def parse_critic_posts(text: str) -> tuple[list[dict], str]:
+    """(posts, problem) from a critic pass's final message. A post is {"kind": "review", "pr",
+    "sha", "body"} or {"kind": "issue", "title", "body"}.
+
+    Strict, because a review may quote text from the pull request it judges, and that text must
+    not be able to become a post: at most one review, every block closed, no block inside a
+    block, no stray end line. Anything else returns no posts at all and says why."""
+    posts, current, lines = [], None, []
+    for line in (text or "").replace(chr(13), "").split(chr(10)):
+        opened = POST_OPEN.match(line)
+        if opened:
+            if current is not None:
+                return [], "a block opens inside another block"
+            current, lines = {"kind": opened.group(1), "args": opened.group(2)}, []
+        elif POST_END.match(line):
+            if current is None:
+                return [], "an end line outside any block"
+            body = chr(10).join(lines).strip()
+            if current["kind"] == "review":
+                pr, sha = POST_PR.search(current["args"]), POST_SHA.search(current["args"])
+                if not pr or not sha:
+                    return [], "a review block needs pr=<number> and sha=<40-hex commit>"
+                # The supervisor writes the marker line; drop any the critic wrote itself.
+                body = chr(10).join(l for l in body.split(chr(10))
+                                    if not REVIEW_MARKER.search(l)).strip()
+                if not body:
+                    return [], "an empty review block"
+                posts.append({"kind": "review", "pr": int(pr.group(1)), "sha": sha.group(1),
+                              "body": body})
+            else:
+                title, _, rest = body.partition(chr(10))
+                if not title.strip() or not rest.strip():
+                    return [], "an issue block needs a title line and a body"
+                posts.append({"kind": "issue", "title": title.strip()[:200],
+                              "body": rest.strip()})
+            current = None
+        elif current is not None:
+            lines.append(line)
+    if current is not None:
+        return [], "a block is never closed"
+    if sum(p["kind"] == "review" for p in posts) > 1:
+        return [], "more than one review block (a pass reviews one pull request)"
+    if sum(p["kind"] == "issue" for p in posts) > MAX_CRITIC_ISSUES:
+        return [], f"more than {MAX_CRITIC_ISSUES} issue blocks"
+    return posts, ""
+
+
+def post_for_critic(text: str, token: str | None, runner=None, base_env: dict | None = None,
+                    cwd: Path | None = None) -> list[str]:
+    """Post what a critic pass asked for, under the critic account if this machine holds its
+    token (else under gh's own login, where the merge policy will not count it). Returns one
+    line per thing done or not done, for the supervisor's log."""
+    runner = runner or run
+    posts, problem = parse_critic_posts(text)
+    if problem:
+        return [f"nothing posted: {problem}"]
+    env = posting_env(dict(os.environ) if base_env is None else base_env, token)
+    out = []
+    for post in posts:
+        if post["kind"] == "review":
+            what = f"review of #{post['pr']} at {post['sha'][:7]}"
+            body = f"<!-- critic-loop sha={post['sha']} -->" + chr(10) + post["body"]
+            cmd = ["gh", "pr", "comment", str(post["pr"]), "--body-file", "-"]
+        else:
+            what = f"issue {post['title'][:60]!r}"
+            body = post["body"]
+            cmd = ["gh", "issue", "create", "--title", post["title"], "--body-file", "-"]
+        try:
+            r = runner(cmd, cwd=cwd or REPO, env=env, stdin=body, timeout=120)
+            failed = (r.stderr or "").strip()[-200:] if r.returncode else ""
+        except (OSError, subprocess.TimeoutExpired) as e:
+            failed = str(e)[:200]
+        out.append(f"could not post the {what}: {failed}" if failed else f"posted the {what}")
+    return out
 
 
 def process_command_lines() -> list[str]:
@@ -738,11 +844,9 @@ class Supervisor:
         self.save_state(role, status="running", started=started.isoformat(timespec="seconds"))
         log(f"{role}: pass started")
         try:
-            token = critic_token() if role == "critic" else None
-            if role == "critic" and not token:
-                log("critic: no critic identity token; reviewing under gh's own login")
             r = run(cmd, cwd=wt, timeout=PASS_TIMEOUT[role],
-                    env=child_env(dict(os.environ), role, token))
+                    env=child_env(dict(os.environ), role,
+                                  self.critic_login() if role == "critic" else None))
             out, err, code = r.stdout, r.stderr, r.returncode
         except subprocess.TimeoutExpired as e:
             out, err, code = (e.stdout or ""), (e.stderr or ""), -1
@@ -785,6 +889,13 @@ class Supervisor:
             self.save_state(role, status="failed", exit_code=code)
             log(f"{role}: pass failed (exit {code}, {result.get('subtype')}); see .agent-logs/{role}/")
             return "failed", 0
+        if role == "critic":
+            # Only now, with the pass and everything it started over, is the critic's token used.
+            token = critic_token()
+            if not token:
+                log("critic: no critic identity token; posting under gh's own login")
+            for line in post_for_critic(text, token):
+                log(f"critic: {line}")
         nxt = parse_next(text) or DEFAULT_NEXT[role]
         summary = text.strip().splitlines()[0][:200] if text.strip() else ""
         self.save_state(role, status="ok", finished=dt.datetime.now().isoformat(timespec="seconds"),
@@ -973,7 +1084,7 @@ class Supervisor:
             token = critic_token()
             login = ""
             if token:
-                env = child_env(dict(os.environ), "critic", token)
+                env = posting_env(dict(os.environ), token)
                 login = run(["gh", "api", "user", "--jq", ".login"], cwd=REPO, env=env).stdout.strip()
             self._critic_login = login
         return self._critic_login or None
