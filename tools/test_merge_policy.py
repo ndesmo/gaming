@@ -1,11 +1,15 @@
 # Adapted from tools/test_merge_policy.py in the Leaning project (https://github.com/ndesmo/leaning), Apache-2.0.
 """Tests for tools/merge_policy.py.  Run: python -m unittest tools/test_merge_policy.py"""
+import contextlib
+import io
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import merge_policy as m  # noqa: E402
@@ -289,6 +293,67 @@ class PathsFromGit(unittest.TestCase):
         m.use_git_files(p, self.REF)
         self.assertTrue(any("could not read its changed paths" in w
                             for w in m.reasons_not(p, BOT, [])))
+
+
+class Run(unittest.TestCase):
+    """main()'s loop over the open pull requests, with GitHub and git stubbed out."""
+
+    def run_policy(self, prs, *flags):
+        calls = []
+
+        def gh(*a):
+            calls.append(a)
+            if a[:2] == ("pr", "list"):
+                return json.dumps(prs)
+            if a[0] == "api" and "--jq" in a:
+                return "OWNER\n"
+            return ""
+
+        files = {p["number"]: p["files"] for p in prs}
+        out = io.StringIO()
+        with mock.patch.object(m, "gh", gh), \
+                mock.patch.object(m, "bulk_problems", lambda n: []), \
+                mock.patch.object(m, "is_behind", lambda ref: False), \
+                mock.patch.object(m, "use_git_files",
+                                  lambda p, ref: p.update(files=files[p["number"]])), \
+                mock.patch.object(m.subprocess, "run", lambda *a, **k: None), \
+                mock.patch.object(sys, "argv", ["merge_policy", "--reviewer", BOT, *flags]), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(m.main(), 0)
+        return calls, out.getvalue()
+
+    @staticmethod
+    def merged(calls):
+        return [a[2] for a in calls if a[:2] == ("pr", "merge")]
+
+    def test_one_merge_per_main(self):
+        calls, out = self.run_policy([pr(number=1), pr(number=2), pr(number=3)], "--apply")
+        self.assertEqual(self.merged(calls), ["1"])
+        self.assertIn("#1: merged", out)
+        self.assertIn("#2: owner: behind main", out)
+        self.assertIn("#3: owner: behind main", out)
+
+    def test_an_ineligible_pull_request_does_not_use_up_the_merge(self):
+        calls, _ = self.run_policy([pr(number=1, isDraft=True), pr(number=2), pr(number=3)],
+                                   "--apply")
+        self.assertEqual(self.merged(calls), ["2"])
+
+    def test_the_merge_matches_the_listed_head(self):
+        calls, _ = self.run_policy([pr(number=7)], "--apply")
+        self.assertIn(("pr", "merge", "7", "--merge", "--match-head-commit", HEAD), calls)
+
+    def test_a_deploying_merge_starts_the_site_build_once(self):
+        calls, _ = self.run_policy([pr(number=1), pr(number=2)], "--apply")
+        self.assertEqual([a for a in calls if a[0] == "workflow"],
+                         [("workflow", "run", m.DEPLOY_WORKFLOW, "--ref", "main")])
+
+    def test_dry_run_and_trial_merge_nothing(self):
+        for flags in (("--dry-run",), ()):
+            calls, out = self.run_policy([pr(number=1), pr(number=2)], *flags)
+            self.assertEqual(self.merged(calls), [])
+            self.assertIn("#1: ELIGIBLE", out)
+            self.assertIn("#2: ELIGIBLE", out)                # nothing merged: main did not move
+        self.assertEqual(len([a for a in calls if a[:2] == ("pr", "comment")]), 2)
 
 
 if __name__ == "__main__":

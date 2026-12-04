@@ -13,7 +13,9 @@ branch; it reads pull requests through `gh` and never checks out or runs their c
 
 A merge queue for a personal repository: GitHub's own needs an organization. A pull request merges
 only when it already contains the current main, so its checks ran on what main will become, and two
-pull requests that pass apart cannot break main together. A ready pull request that is behind main
+pull requests that pass apart cannot break main together. So a run merges at most one pull request
+per main: once it has merged one, main has moved and every other pull request is behind it, however
+ready it looked when the run began. A ready pull request that is behind main
 is brought up to date (--update-behind, run on a maintainer node with a token whose pushes start
 CI); its review still counts if its own changes did not change.
 
@@ -282,6 +284,7 @@ def main() -> int:
     subprocess.run(["git", "fetch", "-q", "origin", "+main:refs/remotes/origin/main"], check=False)
     same_change = make_same_change()
     deploy = False
+    main_moved = False                 # this run merged something: main is no longer what we fetched
     for pr in prs:
         fetch_association(pr)
         try:
@@ -294,7 +297,7 @@ def main() -> int:
             bulk = [f"could not check ({e})"]
         ref = f"refs/remotes/origin/pr/{pr['number']}"
         use_git_files(pr, ref)
-        behind = is_behind(ref)
+        behind = main_moved or is_behind(ref)
         why = reasons_not(pr, args.reviewer, bulk, behind, same_change)
         head = pr["headRefOid"]
         print(f"#{pr['number']}: " + ("ELIGIBLE" if not why else "owner: " + "; ".join(why)))
@@ -319,6 +322,7 @@ def main() -> int:
                 except RuntimeError as e:          # the merge stands; say what was not filed
                     print(f"#{pr['number']}: could not file its FIX findings: {e}")
             deploy = deploy or needs_deploy(pr)
+            main_moved = True
             continue
         mark = TRIAL_MARK.format(sha=head)
         if any(mark in (c.get("body") or "") for c in pr.get("comments") or []):
