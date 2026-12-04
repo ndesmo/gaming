@@ -254,7 +254,10 @@ def pause_reason() -> str | None:
         owner = gh("api", "repos/{owner}/{repo}", "--jq", ".owner.login").strip()
         if not owner:
             return "could not determine the repository owner"
+        # Ask for the owner's issues only: a list of everyone's is paged, and strangers' issues
+        # could push the owner's off the page. owner_pauses still checks the author.
         issues = json.loads(gh("issue", "list", "--state", "open", "--label", PAUSE_LABEL,
+                               "--author", owner, "--limit", "100",
                                "--json", "number,author") or "[]")
     except (RuntimeError, ValueError) as e:
         return f"could not check for a {PAUSE_LABEL} issue ({e})"

@@ -375,6 +375,11 @@ class Pause(unittest.TestCase):
             self.assertIsNone(m.pause_reason())
             m.gh = lambda *a: "" if a[0] == "api" else '[{"number": 3, "author": {"login": ""}}]'
             self.assertIn("owner", m.pause_reason())   # an empty login fails closed
+            calls = []
+            m.gh = lambda *a: calls.append(a) or ("owner" if a[0] == "api" else "[]")
+            m.pause_reason()
+            listing = calls[-1]
+            self.assertEqual(listing[listing.index("--author") + 1], "owner")   # never paged out
         finally:
             m.gh = real
 
