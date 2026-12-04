@@ -209,12 +209,13 @@ animations does not control a WebGL loop. [freedom251 — low-quality source, **
 - **ElevenLabs**: free plan has no commercial licence; published free content must credit
   "elevenlabs.io"; paid plans include commercial use. Sound-effects-specific exhibit not fully
   read **[unverified]**. [eleven]
-- **Suno**: free songs are owned by Suno and non-commercial; Pro/Premier grant commercial use
-  rights for songs made while subscribed, not retroactively; even then "you generally are not
-  considered the owner". New terms from 2026-09-03 add download limits. [suno] Note the gap
-  with our `RESEARCH.md`, which says paid plans grant **ownership**: Suno's help page now says
-  commercial-use rights, not necessarily ownership. **Update `RESEARCH.md` and the
-  music-request template.**
+- **Suno**: free songs are owned by Suno and non-commercial. Suno's help page (edited
+  2026-01-07; read by the critic for PR #2) says: "If you were subscribed with a Pro or Premier
+  plan when the song was created, you are considered the owner of the song. You also retain the
+  rights to commercial use for the song, even if you end your subscription." [suno] A search
+  snippet suggested newer terms (2026-09-03) say subscribers are "generally not considered the
+  owner" and add download limits; that page could not be read **[unverified]**. Until a read
+  source says otherwise, `RESEARCH.md`'s "paid plans grant ownership" stands.
 
 ### 2.5 Animation
 
@@ -415,7 +416,7 @@ Primary sources are marked **(P)**.
 - [vgqa] https://arxiv.org/abs/2505.15952 **(P)** — NeurIPS 2025 D&B; figures differ between v1 and v2.
 - [difficulty] https://arxiv.org/abs/2410.02829 **(P)** — LLM performance tracks human difficulty.
 - [lmgame] https://arxiv.org/abs/2505.15146 **(P)** — harness scaffolds; naive evaluation fails.
-- [lap] https://arxiv.org/html/2507.09490v1 **(P)** — GPT-4 struggles to read match-3 boards (search snippet).
+- [lap] https://arxiv.org/html/2507.09490v1 **[unverified: search snippet]** — GPT-4 struggles to read match-3 boards (search snippet).
 - [gpteval3d] https://arxiv.org/abs/2401.04092 **(P)** — pairwise VLM judging aligned with humans.
 - [selfpref] https://arxiv.org/abs/2404.13076 **(P)** — self-preference bias.
 - [aaaworld] https://arxiv.org/abs/2611.38800 **(P)** — abstract only; very recent.
@@ -426,11 +427,11 @@ Primary sources are marked **(P)**.
 - [trellis2] https://github.com/microsoft/TRELLIS.2 **(P)**
 - [meshy] https://www.meshy.ai/terms-of-use **(P)**
 - [tripo] https://www.tripo3d.ai/help/privacy-policy/how-to-use-tripo-models-commercially — Tripo's own pages conflict; see also https://www.tripo3d.ai/blog/commercial-use-ai-3d-models.
-- [suno] https://help.suno.com/en/articles/2416769 **(P)** and https://about.suno.com/blog/suno-updates-tos **(P)** (search snippets).
-- [eleven] https://help.elevenlabs.io/hc/en-us/articles/13313564601361 **(P)** (search snippet); https://elevenlabs.io/sound-effects-terms not fully read.
+- [suno] https://help.suno.com/en/articles/2416769 **(P)** (read by the critic, PR #2: paid plans confer ownership) and https://about.suno.com/blog/suno-updates-tos **[unverified: search snippet; not readable]**.
+- [eleven] https://help.elevenlabs.io/hc/en-us/articles/13313564601361 **[unverified: search snippet]** (search snippet); https://elevenlabs.io/sound-effects-terms not fully read.
 - [zzfx] https://www.npmjs.com/package/zzfx — MIT (search snippet).
-- [ual] https://quaternius.com/packs/universalanimationlibrary.html **(P)** — CC0 (search snippet).
-- [ual2] https://quaternius.com/packs/universalanimationlibrary2.html **(P)** — CC0, Jan 2026 (search snippet).
+- [ual] https://quaternius.com/packs/universalanimationlibrary.html **[unverified: search snippet]** — CC0 (search snippet).
+- [ual2] https://quaternius.com/packs/universalanimationlibrary2.html **[unverified: search snippet]** — CC0, Jan 2026 (search snippet).
 - [unirig-hymotion] https://github.com/Tencent-Hunyuan/HY-Motion-1.0/issues/49 — licence-territory question; UniRig licence not confirmed.
 - [rapier-kcc] https://rapier.rs/docs/user_guides/javascript/character_controller/ **(P)**
 - [ecctrl] https://github.com/pmndrs/ecctrl **(P)**
@@ -445,7 +446,7 @@ Primary sources are marked **(P)**.
 - [gamefeel-survey] https://arxiv.org/abs/2011.09201 **(P)** — academic review of game feel.
 - [heckel-moebius] https://blog.maximeheckel.com/posts/moebius-style-post-processing **(P)**
 - [heckel-painterly] https://blog.maximeheckel.com/posts/on-crafting-painterly-shaders **(P)**
-- [susurrus] https://tympanus.net/codrops/2026/04/24/susurrus-crafting-a-cozy-watercolor-world-with-three-js-and-shaders/ **(P)** (search snippet).
+- [susurrus] https://tympanus.net/codrops/2026/04/24/susurrus-crafting-a-cozy-watercolor-world-with-three-js-and-shaders/ **[unverified: search snippet]** (search snippet).
 - [toon-outline] https://discourse.threejs.org/t/how-to-create-this-smooth-cartoon-style-with-outlines-in-three-js/60862 ; https://threejs.org/docs/pages/OutlineEffect.html
 - [lutpass] https://threejs.org/docs/pages/LUTPass.html **(P)**
 - [bruno] https://www.awwwards.com/brunos-portfolio-case-study.html — WebGPU via TSL (search snippet).

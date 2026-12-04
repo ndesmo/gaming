@@ -35,11 +35,12 @@ identity; the story is mostly told by places.
 ## Assets and licences
 
 - **Suno**: on the free plan, output is for personal, non-commercial use, and Suno keeps
-  ownership. Paid plans (Pro, Premier) grant commercial-use rights to songs made while
-  subscribed ("not necessarily ownership": copyright in AI-generated music is unsettled). So
-  generated music can only be committed if made on a paid plan by the person delivering it, who
-  says so; it is offered under CC BY 4.0 to the extent of the rights they hold. The owner has a
-  Pro plan (2026-12-04). Terms change; the music-request template asks every time.
+  ownership. Paid plans (Pro, Premier): Suno's help page says subscribers "are considered the
+  owner of the song" and keep commercial-use rights for songs made while subscribed (read
+  2026-12-04; a newer-terms claim to the contrary is unverified, see `research/ai-built-games.md`).
+  So generated music can only be committed if made on a paid plan by the person delivering it,
+  downloaded through Suno, who states that they may redistribute it here under CC BY 4.0. The
+  owner has a Pro plan (2026-12-04). Terms change; the music-request template asks every time.
 - **Mixamo**: the animations and characters may be used in projects, but raw files must not be
   redistributed. Never commit Mixamo files to this public repository.
 - **CC0 sources** (redistribution fine; credit appreciated): Kenney, Poly Haven, ambientCG.
