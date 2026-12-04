@@ -78,3 +78,16 @@ quarter. The shield is blank because whose arms it bears is a story question (an
 or none). Secrets mend the shield; nothing raises maximum health by collecting pieces (that is
 the heart-container device). Chosen over a knotted cord, a guttering flame and no HUD at all.
 
+## D11. The merge bot is live: accepted (owner, 2026-12-04)
+
+`merge-policy.yml` runs `tools/merge_policy.py --apply` every 30 minutes and on dispatch (the
+supervisor dispatches it every 20 minutes while running). It merges a PR without the owner only
+when every check passed on a branch up to date with main, the critic account found no blocking
+findings on exactly those changes, the author is trusted and the branch is in this repository
+(never a fork), the PR carries no needs-human, canon or major-creative label, and it touches only
+game code, content, tests, experiments, playtests, dreams or LEDGER.md. Everything else (skills,
+tools, workflows, quality gates, design and canon, assets, dependencies, root documents) waits
+for the owner. Branch protection requires a PR and green checks, with zero approving reviews:
+the critic's SHA-bound verdict is the review. The owner can return it to trial mode by
+dispatching the workflow with `mode: trial`, or pause everything with a `pause-agents` issue.
+
