@@ -47,7 +47,10 @@ python tools/agents.py run       # all roles until Ctrl+C
 
 Roles: **director** (plan and backlog), **maker** (builds: engineering, world, story, art, audio
 by label), **critic** (independent reviewer of every PR), **playtester** (plays each new build
-of main), **dreamer** (unconventional ideas, mostly parked by design). See `python tools/agents.py --help`.
+of main), **dreamer** (unconventional ideas, mostly parked by design), **talent** (staffing cases:
+hire, change or retire a role; the owner decides, see [`staffing/`](staffing/)). Who owns what
+and how work passes between roles: [`staffing/TEAM.md`](staffing/TEAM.md). See
+`python tools/agents.py --help`.
 
 **From a fork (anyone can do this).** You do not need write access to run a studio node:
 
@@ -130,11 +133,13 @@ Steps only the repository owner can take. Until they are done the studio runs in
    the author, the paths changed and the checks (D11 in [`DECISIONS.md`](DECISIONS.md)).
    Anything outside the bot's allowed paths is merged by the owner.
 4. **The critic account.** A separate GitHub account for the critic (so its verdicts are not
-   the maker's), added as a collaborator with triage permission. Put its token at
-   `~/.config/gaming-studio/critic-token` on the machine running agents, and set the repository
-   variable `CRITIC_LOGIN` to its login. No agent pass is ever given this token: the critic
-   writes its review in its final message and the supervisor posts it under the account, so
-   code a PR brings cannot post as the critic.
+   the maker's). It does not need to be a collaborator, because it only posts comments, which any
+   account can do on a public repository. Give it a classic token with only the `public_repo`
+   scope, put the token at `~/.config/gaming-studio/critic-token` on the machine running agents,
+   and set the repository variable `CRITIC_LOGIN` to its login. The merge bot trusts verdicts
+   only from that login. No agent pass is ever given this token: the critic writes its review
+   in its final message and the supervisor posts it under the account, so code a PR brings
+   cannot post as the critic.
 5. **Labels and board.** Agents cannot create labels; the label set is listed in
    [`.github/labels.md`](.github/labels.md) with a one-line `gh` loop to create them.
 6. **Decisions.** Confirm the licences (D2) and the creative direction (D6) in [`DECISIONS.md`](DECISIONS.md).
