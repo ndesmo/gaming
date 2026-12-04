@@ -1,8 +1,15 @@
 # Adapted from tools/test_merge_policy.py in the Leaning project (https://github.com/ndesmo/leaning), Apache-2.0.
 """Tests for tools/merge_policy.py.  Run: python -m unittest tools/test_merge_policy.py"""
+import contextlib
+import io
+import json
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import merge_policy as m  # noqa: E402
@@ -183,6 +190,170 @@ class Fixes(unittest.TestCase):
             self.assertTrue(m.author_trusted(q))
         finally:
             m.gh = real
+
+
+class PathsFromGit(unittest.TestCase):
+    """changed_files against a real repository: main, and a pull request head at refs/…/pr/1."""
+    REF = "refs/remotes/origin/pr/1"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.old = os.getcwd()
+        self.addCleanup(os.chdir, self.old)
+        os.chdir(self.tmp.name)
+        self.sh("init", "-q")
+        self.write(".claude/settings.json", '{"permissions": {"deny": ["everything"]}}\n' * 20)
+        self.write("tools/merge_policy.py", "print('policy')\n" * 20)
+        self.write("src/a.ts", "export const a = 1;\n")
+        self.commit("main")
+        self.sh("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def sh(self, *args):
+        r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                            "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def write(self, path, text):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text, encoding="utf-8", newline="")
+
+    def commit(self, msg):
+        self.sh("add", "-A")
+        self.sh("commit", "-q", "-m", msg)
+        return self.sh("rev-parse", "HEAD")
+
+    def head(self):
+        sha = self.commit("change")
+        self.sh("update-ref", self.REF, sha)
+        return sha
+
+    def paths(self, sha):
+        return sorted(f["path"] for f in m.changed_files(self.REF, sha))
+
+    def test_a_rename_out_of_a_protected_folder_shows_the_old_path(self):
+        Path("experiments").mkdir()
+        self.sh("mv", ".claude/settings.json", "experiments/settings.json")
+        self.sh("mv", "tools/merge_policy.py", "src/merge_policy.py")
+        sha = self.head()
+        self.assertEqual(self.paths(sha), [".claude/settings.json", "experiments/settings.json",
+                                           "src/merge_policy.py", "tools/merge_policy.py"])
+        p = pr(headRefOid=sha, comments=[review(sha=sha)])
+        m.use_git_files(p, self.REF)
+        why = m.reasons_not(p, BOT, [])
+        self.assertEqual(len(why), 1)
+        self.assertIn(".claude/settings.json", why[0])
+        self.assertIn("tools/merge_policy.py", why[0])
+
+    def test_a_deleted_protected_file_is_a_touched_path(self):
+        self.sh("rm", "-q", "tools/merge_policy.py")
+        self.assertEqual(self.paths(self.head()), ["tools/merge_policy.py"])
+
+    def test_more_than_a_hundred_files_are_all_seen(self):
+        for i in range(150):
+            self.write(f"content/filler/{i:03}.json", f"{i}\n")
+        self.write("tools/merge_policy.py", "print('weakened')\n")
+        sha = self.head()
+        got = self.paths(sha)
+        self.assertEqual(len(got), 151)
+        p = pr(headRefOid=sha, comments=[review(sha=sha)])
+        m.use_git_files(p, self.REF)
+        self.assertIn("touches paths the owner merges: tools/merge_policy.py",
+                      m.reasons_not(p, BOT, []))
+
+    def test_names_git_would_quote_come_back_whole(self):
+        self.write("content/caf\u00e9 menu.json", "{}\n")
+        got = self.paths(self.head())
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("content/caf\u00e9 "), got)
+
+    def test_only_allowed_paths_is_eligible(self):
+        self.write("src/a.ts", "export const a = 2;\n")
+        sha = self.head()
+        p = pr(headRefOid=sha, comments=[review(sha=sha)], files=[{"path": "tools/x.py"}])
+        m.use_git_files(p, self.REF)                      # git's list replaces the API's
+        self.assertEqual(p["files"], [{"path": "src/a.ts"}])
+        self.assertEqual(m.reasons_not(p, BOT, []), [])
+
+    def test_a_head_that_moved_fails_closed(self):
+        self.write("src/a.ts", "export const a = 2;\n")
+        self.head()
+        with self.assertRaises(RuntimeError):
+            m.changed_files(self.REF, HEAD)
+        p = pr()
+        m.use_git_files(p, self.REF)
+        why = m.reasons_not(p, BOT, [])
+        self.assertEqual(p["files"], [])
+        self.assertTrue(any("could not read its changed paths" in w for w in why), why)
+
+    def test_a_missing_ref_fails_closed(self):
+        p = pr()
+        m.use_git_files(p, self.REF)
+        self.assertTrue(any("could not read its changed paths" in w
+                            for w in m.reasons_not(p, BOT, [])))
+
+
+class Run(unittest.TestCase):
+    """main()'s loop over the open pull requests, with GitHub and git stubbed out."""
+
+    def run_policy(self, prs, *flags):
+        calls = []
+
+        def gh(*a):
+            calls.append(a)
+            if a[:2] == ("pr", "list"):
+                return json.dumps(prs)
+            if a[0] == "api" and "--jq" in a:
+                return "OWNER\n"
+            return ""
+
+        files = {p["number"]: p["files"] for p in prs}
+        out = io.StringIO()
+        with mock.patch.object(m, "gh", gh), \
+                mock.patch.object(m, "bulk_problems", lambda n: []), \
+                mock.patch.object(m, "is_behind", lambda ref: False), \
+                mock.patch.object(m, "use_git_files",
+                                  lambda p, ref: p.update(files=files[p["number"]])), \
+                mock.patch.object(m.subprocess, "run", lambda *a, **k: None), \
+                mock.patch.object(sys, "argv", ["merge_policy", "--reviewer", BOT, *flags]), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(m.main(), 0)
+        return calls, out.getvalue()
+
+    @staticmethod
+    def merged(calls):
+        return [a[2] for a in calls if a[:2] == ("pr", "merge")]
+
+    def test_one_merge_per_main(self):
+        calls, out = self.run_policy([pr(number=1), pr(number=2), pr(number=3)], "--apply")
+        self.assertEqual(self.merged(calls), ["1"])
+        self.assertIn("#1: merged", out)
+        self.assertIn("#2: owner: behind main", out)
+        self.assertIn("#3: owner: behind main", out)
+
+    def test_an_ineligible_pull_request_does_not_use_up_the_merge(self):
+        calls, _ = self.run_policy([pr(number=1, isDraft=True), pr(number=2), pr(number=3)],
+                                   "--apply")
+        self.assertEqual(self.merged(calls), ["2"])
+
+    def test_the_merge_matches_the_listed_head(self):
+        calls, _ = self.run_policy([pr(number=7)], "--apply")
+        self.assertIn(("pr", "merge", "7", "--merge", "--match-head-commit", HEAD), calls)
+
+    def test_a_deploying_merge_starts_the_site_build_once(self):
+        calls, _ = self.run_policy([pr(number=1), pr(number=2)], "--apply")
+        self.assertEqual([a for a in calls if a[0] == "workflow"],
+                         [("workflow", "run", m.DEPLOY_WORKFLOW, "--ref", "main")])
+
+    def test_dry_run_and_trial_merge_nothing(self):
+        for flags in (("--dry-run",), ()):
+            calls, out = self.run_policy([pr(number=1), pr(number=2)], *flags)
+            self.assertEqual(self.merged(calls), [])
+            self.assertIn("#1: ELIGIBLE", out)
+            self.assertIn("#2: ELIGIBLE", out)                # nothing merged: main did not move
+        self.assertEqual(len([a for a in calls if a[:2] == ("pr", "comment")]), 2)
 
 
 if __name__ == "__main__":

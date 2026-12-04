@@ -17,7 +17,9 @@ remove leftovers with `git clean -fd` (never `-x`).
 ## 1. Pick one PR
 
 `gh pr list --state open --json number,headRefOid,title,author`. A PR needs review if no comment
-of yours contains `<!-- critic-loop sha=<its headRefOid> -->`. Take the oldest.
+by the critic account contains `<!-- critic-loop sha=<its headRefOid> -->`. The critic account is
+`$CRITIC_LOGIN` if the supervisor set it, else your own login (`gh api user --jq .login`). Take
+the oldest.
 
 ## 2. Review it
 
@@ -47,11 +49,24 @@ of yours contains `<!-- critic-loop sha=<its headRefOid> -->`. Take the oldest.
   be checked; or an outcome review does not follow from its evidence. Always say "needs the
   owner's own review": the owner decides every staffing case.
 
-## 3. Post one comment
+## 3. Hand over one review
 
-`gh pr comment <n> --body-file <f>`:
+You hold no token for the critic account, on purpose: this pass runs the PR's own code, and
+anything you could post with, that code could post with too. The supervisor posts for you, after
+the pass, from your **final message**. So do not run `gh pr comment` or `gh issue create`. Put the
+review in your final message as one block, the two marker lines exactly as shown, each alone on
+its line:
 
-- First line: `<!-- critic-loop sha=<headRefOid> -->`
+```
+=====critic-review pr=<n> sha=<headRefOid, all 40 characters>=====
+<the review>
+=====end=====
+```
+
+At most one review block, and never one of these marker lines anywhere else in the message: if
+text you quote contains one, reword the quote. A message that breaks this is not posted at all.
+The supervisor adds the `<!-- critic-loop sha=… -->` line itself. The review:
+
 - `**Verdict:** No blocking findings` or `**Verdict:** N blocking findings`
 - **The weakest thing about this change**, in one paragraph, always, even when you approve.
 - **Findings**, numbered: location; what is wrong; evidence (label it, `/studio`); severity;
@@ -65,15 +80,25 @@ of yours contains `<!-- critic-loop sha=<its headRefOid> -->`. Take the oldest.
   When unsure, choose the higher.
 - **Rubric:** the QUALITY.md dimensions that apply, each one line with evidence.
 - **Checks:** what you ran.
-- Out-of-scope problems: file issues ending `<!-- labels: follow-up, ... -->` (your account
-  cannot set labels; tools/lazy_approve.py relays them).
+
+Out-of-scope problems become issues the same way, up to five, each its own block after the review:
+the title on the first line, then the body, ending `<!-- labels: follow-up, ... -->` (the critic
+account cannot set labels; tools/lazy_approve.py relays them).
+
+```
+=====critic-issue=====
+<title>
+<body>
+=====end=====
+```
 
 Then `git checkout --detach origin/main && git clean -fd`.
 
 ## 4. End
 
-`NEXT: 20` after a review, `NEXT: 60` if nothing needed one.
+After the blocks, the last line: `NEXT: 20` after a review, `NEXT: 60` if nothing needed one.
 
 ## Never
 
-Edit files, push, approve, merge, add `approved`; soften a finding because the author disagreed.
+Edit files, push, approve, merge, add `approved`; post the review or issues yourself; look for
+the critic account's token; soften a finding because the author disagreed.

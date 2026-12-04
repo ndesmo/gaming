@@ -13,7 +13,9 @@ branch; it reads pull requests through `gh` and never checks out or runs their c
 
 A merge queue for a personal repository: GitHub's own needs an organization. A pull request merges
 only when it already contains the current main, so its checks ran on what main will become, and two
-pull requests that pass apart cannot break main together. A ready pull request that is behind main
+pull requests that pass apart cannot break main together. So a run merges at most one pull request
+per main: once it has merged one, main has moved and every other pull request is behind it, however
+ready it looked when the run began. A ready pull request that is behind main
 is brought up to date (--update-behind, run on a maintainer node with a token whose pushes start
 CI); its review still counts if its own changes did not change.
 
@@ -31,7 +33,9 @@ A pull request is eligible only if all of these hold:
   - it touches only ALLOWED paths (game code, content, tests, experiments, playtests, dreams and
     the ledger), and nothing that changes how the studio works or what it depends on (.claude/,
     tools/, .github/, quality/, design/ canon, assets/ licensing, package manifests, build config,
-    root docs);
+    root docs). The paths come from git, not from the API: every path the head adds, changes or
+    deletes against main, a rename counting as a deletion and an addition (the API's list names
+    only a rename's new path, and stops at 100 files);
   - it adds nothing the bulk check refuses (tools/check_bulk.py limits).
 
 A merged pull request's FIX findings are not lost: FIX means "true but misleading or incomplete,
@@ -129,7 +133,9 @@ def reasons_not(pr: dict, reviewer: str, bulk_problems: list[str], behind: bool 
     if other:
         out.append("touches paths the owner merges: " + ", ".join(sorted(other)[:5])
                    + (" ..." if len(other) > 5 else ""))
-    if not pr.get("files"):
+    if pr.get("filesError"):
+        out.append(f"could not read its changed paths from git ({pr['filesError']})")
+    elif not pr.get("files"):
         out.append("no files")
     out += [f"bulk: {p}" for p in bulk_problems]
     if behind:
@@ -192,6 +198,28 @@ def make_same_change():
     return same
 
 
+def changed_files(ref: str, head: str) -> list[dict]:
+    """Every path the pull request adds, changes or deletes against main, read from git: `ref` is
+    its fetched head, which must be the commit GitHub listed (`head`), or the paths would describe
+    a different commit from the one merged. Renames are not paired up, so a file moved out of a
+    protected folder shows its old path too. Raises RuntimeError if git cannot say."""
+    at = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
+    if at != head:
+        raise RuntimeError(f"the fetched head {at[:7]} is not the listed head {head[:7]}")
+    out = git("diff", "--name-only", "--no-renames", "-z", f"origin/main...{ref}")
+    return [{"path": p} for p in out.split("\0") if p]
+
+
+def use_git_files(pr: dict, ref: str) -> None:
+    """Replace the API's file list (new names only, at most 100) with git's. On failure the pull
+    request has no files and says why, so it is not eligible."""
+    pr.pop("filesError", None)
+    try:
+        pr["files"] = changed_files(ref, pr.get("headRefOid") or "")
+    except RuntimeError as e:
+        pr["files"], pr["filesError"] = [], str(e)
+
+
 def is_behind(ref: str) -> bool:
     return subprocess.run(["git", "merge-base", "--is-ancestor", "origin/main", ref]).returncode != 0
 
@@ -251,11 +279,12 @@ def main() -> int:
                       help="merge main into ready pull requests that are behind it")
     args = ap.parse_args()
     prs = json.loads(gh("pr", "list", "--state", "open", "--limit", "100", "--json",
-                        "number,title,isDraft,mergeable,headRefOid,statusCheckRollup,files,"
+                        "number,title,isDraft,mergeable,headRefOid,statusCheckRollup,"
                         "comments,labels,isCrossRepository"))
     subprocess.run(["git", "fetch", "-q", "origin", "+main:refs/remotes/origin/main"], check=False)
     same_change = make_same_change()
     deploy = False
+    main_moved = False                 # this run merged something: main is no longer what we fetched
     for pr in prs:
         fetch_association(pr)
         try:
@@ -267,7 +296,8 @@ def main() -> int:
         except (subprocess.CalledProcessError, RuntimeError, ImportError) as e:
             bulk = [f"could not check ({e})"]
         ref = f"refs/remotes/origin/pr/{pr['number']}"
-        behind = is_behind(ref)
+        use_git_files(pr, ref)
+        behind = main_moved or is_behind(ref)
         why = reasons_not(pr, args.reviewer, bulk, behind, same_change)
         head = pr["headRefOid"]
         print(f"#{pr['number']}: " + ("ELIGIBLE" if not why else "owner: " + "; ".join(why)))
@@ -292,6 +322,7 @@ def main() -> int:
                 except RuntimeError as e:          # the merge stands; say what was not filed
                     print(f"#{pr['number']}: could not file its FIX findings: {e}")
             deploy = deploy or needs_deploy(pr)
+            main_moved = True
             continue
         mark = TRIAL_MARK.format(sha=head)
         if any(mark in (c.get("body") or "") for c in pr.get("comments") or []):
