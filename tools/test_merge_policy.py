@@ -185,5 +185,28 @@ class Fixes(unittest.TestCase):
             m.gh = real
 
 
+
+class Pause(unittest.TestCase):
+    def test_only_the_owners_issues_pause(self):
+        issues = [{"number": 7, "author": {"login": "Owner"}}, {"number": 8, "author": {"login": "stranger"}}]
+        self.assertEqual(m.owner_pauses(issues, "owner"), [7])
+        self.assertEqual(m.owner_pauses(issues[1:], "owner"), [])
+        self.assertEqual(m.owner_pauses(issues, ""), [])
+
+    def test_pause_check_fails_closed(self):
+        real = m.gh
+        try:
+            def broken(*a):
+                raise RuntimeError("network")
+            m.gh = broken
+            self.assertIn("could not check", m.pause_reason())
+            m.gh = lambda *a: "owner" if a[0] == "api" else '[{"number": 3, "author": {"login": "owner"}}]'
+            self.assertIn("#3", m.pause_reason())
+            m.gh = lambda *a: "owner" if a[0] == "api" else "[]"
+            self.assertIsNone(m.pause_reason())
+        finally:
+            m.gh = real
+
+
 if __name__ == "__main__":
     unittest.main()

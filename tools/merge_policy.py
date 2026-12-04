@@ -34,6 +34,10 @@ A pull request is eligible only if all of these hold:
     root docs);
   - it adds nothing the bulk check refuses (tools/check_bulk.py limits).
 
+Pausing. While the repository owner has an open issue labelled `pause-agents`, nothing is merged,
+brought up to date or commented on: the same switch that pauses the agents pauses the bot. If the
+check itself fails, the run does nothing (a merge can wait; an unwanted one cannot be undone).
+
 A merged pull request's FIX findings are not lost: FIX means "true but misleading or incomplete,
 change it in this PR", yet the PR merges as soon as it has no BLOCKER, before its owner has a pass
 to act. So after merging, the findings marked FIX in the latest review become one issue labelled
@@ -202,6 +206,29 @@ def needs_deploy(pr: dict) -> bool:
                for f in pr.get("files") or [])
 
 
+PAUSE_LABEL = "pause-agents"
+
+
+def owner_pauses(issues: list[dict], owner: str) -> list[int]:
+    """Numbers of the open pause issues the repository owner opened (anyone can open an issue on a
+    public repository, so only the owner's count)."""
+    return [i["number"] for i in issues
+            if ((i.get("author") or {}).get("login") or "").lower() == (owner or "").lower()
+            and owner]
+
+
+def pause_reason() -> str | None:
+    """Why this run must not act, or None. Fails closed: any error is a reason."""
+    try:
+        owner = gh("api", "repos/{owner}/{repo}", "--jq", ".owner.login").strip()
+        issues = json.loads(gh("issue", "list", "--state", "open", "--label", PAUSE_LABEL,
+                               "--json", "number,author") or "[]")
+    except (RuntimeError, ValueError) as e:
+        return f"could not check for a {PAUSE_LABEL} issue ({e})"
+    nums = owner_pauses(issues, owner)
+    return f"paused by the owner's {PAUSE_LABEL} issue " + ", ".join(f"#{n}" for n in nums) if nums else None
+
+
 def gh(*args: str) -> str:
     r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
@@ -250,6 +277,11 @@ def main() -> int:
     mode.add_argument("--update-behind", action="store_true",
                       help="merge main into ready pull requests that are behind it")
     args = ap.parse_args()
+    if not args.dry_run:
+        reason = pause_reason()
+        if reason:
+            print(f"not acting: {reason}")
+            return 0
     prs = json.loads(gh("pr", "list", "--state", "open", "--limit", "100", "--json",
                         "number,title,isDraft,mergeable,headRefOid,statusCheckRollup,files,"
                         "comments,labels,isCrossRepository"))
