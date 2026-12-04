@@ -78,8 +78,9 @@ BLOCKING = re.compile(r"(\d+)\s+blocking finding", re.I)
 # keep one role from starving the others. Override with --daily-budgets and --pass-budgets.
 PASS_BUDGET_USD = {"maker": 6.0, "critic": 4.0, "director": 5.0, "playtester": 4.0,
                    "dreamer": 5.0}    # one pass is stopped here
-# The critic reviews every PR head, so its cap matches the maker's (owner, 2026-12-04).
-DAILY_BUDGET_USD = {"maker": 30.0, "critic": 30.0, "director": 8.0, "playtester": 10.0,
+# The critic reviews every PR head and gates every merge; at 30 its 5-hour share paused it with
+# nine PRs waiting, so the owner raised it to 60 (2026-12-04).
+DAILY_BUDGET_USD = {"maker": 30.0, "critic": 60.0, "director": 8.0, "playtester": 10.0,
                     "dreamer": 10.0}  # role pauses until midnight
 IDLE_NEXT = 60
 PAUSE_RECHECK = 10                  # minutes between checks while the owner has paused the agents
