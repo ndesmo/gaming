@@ -55,8 +55,7 @@ of region content and assets) to keep the first download small.
 
 ## CI and deployment
 
-**Not installed yet: the owner adds these** (agents are not allowed to write workflows). The
-design:
+Installed by the owner (agents are not allowed to write workflows):
 
 - **`ci.yml`** (pull_request and push to main): `permissions: contents: read`; no secrets. Jobs:
   `check` (`npm ci`, `npm run check`) and `playtest` (installs Chromium, runs `npm run playtest`
@@ -67,9 +66,10 @@ design:
 - **`pages.yml`** (push to main only): builds the production game into `play/` beneath the site
   in `site/`, and deploys with `actions/deploy-pages` (`pages: write`, `id-token: write`).
   Never runs on PRs.
-- **`merge-policy.yml`** (`workflow_dispatch` only, trial mode by default): runs
-  `tools/merge_policy.py` **from main**, reading PR metadata through the API without checking
-  out PR code; it needs `vars.CRITIC_LOGIN`. It only ever reports in trial mode.
+- **`merge-policy.yml`** (every 30 minutes and on dispatch; live since D11): runs
+  `tools/merge_policy.py --apply` **from main**, reading PR metadata through the API and fetching
+  PR heads only as data, never checking out or running PR code; it needs `vars.CRITIC_LOGIN`.
+  Merges made with its token start no other workflow, so it dispatches `pages.yml` itself.
 - **`claims.yml`** (`issue_comment`): runs main's `tools/claims.py` for `/claim` and `/release`;
   `issues: write` only; never checks out PR code.
 - Every third-party action pinned to a full commit SHA. Workflow files, `.claude/settings.json`,
