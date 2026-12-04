@@ -127,8 +127,11 @@ Steps only the repository owner can take. Until they are done the studio runs in
    pinned to a commit SHA, untrusted PRs run with a read-only token and no secrets, and nothing
    privileged ever checks out PR code.
 2. **Pages.** Settings → Pages → Source: GitHub Actions.
-3. **Branch protection on `main`.** Require a PR, the `check` and `playtest` status checks and
-   one approving review; block force-pushes and deletions; include administrators if you wish.
+3. **Branch protection on `main`.** Require a PR and the `check` and `playtest` status checks,
+   strict (up to date with `main`); block force-pushes and deletions. No approving GitHub review
+   is required: the gate is the critic's verdict comment, which the merge bot checks along with
+   the author, the paths changed and the checks (D11 in [`DECISIONS.md`](DECISIONS.md)).
+   Anything outside the bot's allowed paths is merged by the owner.
 4. **The critic account.** A separate GitHub account for the critic (so its verdicts are not
    the maker's). It does not need to be a collaborator, because it only posts comments, which any
    account can do on a public repository. Give it a classic token with only the `public_repo`
