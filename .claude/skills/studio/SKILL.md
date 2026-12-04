@@ -55,10 +55,11 @@ Merging groundwork is not finishing a feature. Only the owner moves something to
 
 - One unit of work per PR, small enough to review in one sitting. Branches:
   `agent/<me>/<slug>` (maker), `direct/<me>/<slug>` (director), `playtest/<me>/<YYYY-MM-DD>`
-  (playtester), `dream/<me>/<YYYY-MM-DD>` (dreamer). Humans: anything else.
+  (playtester), `dream/<me>/<YYYY-MM-DD>` (dreamer), `staff/<me>/<slug>` (talent). Humans:
+  anything else.
 - Never push to `main`, force-push, merge, approve your own work, or edit `.claude/settings.json`
   or `.github/workflows/`. Changes to `.claude/`, `tools/`, `.github/`, `design/`, `quality/`,
-  `assets/` and the root documents always wait for the owner.
+  `staffing/`, `assets/` and the root documents always wait for the owner.
 - Before pushing: `npm run check` (typecheck, content validation, unit tests, build). Before a PR
   that changes play: the relevant playtests (`npx playwright test -g <name>`).
 - PR body: `Closes #n` or `Part of #n`; what changed; the evidence, labelled; what is still weak;

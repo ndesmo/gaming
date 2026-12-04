@@ -35,6 +35,12 @@ class Due(unittest.TestCase):
             self.assertFalse(la.due(issue(labels=("feature", label)), NOW, TRUSTED, False), label)
             self.assertFalse(la.due(issue(hours_old=24 * 30, labels=(label,)), NOW, TRUSTED, False))
 
+    def test_staffing_titles_never_auto_approved(self):
+        for title in ("Staffing: implement art direction", "staffing:x", "  STAFFING: y"):
+            i = dict(issue(hours_old=24 * 30), title=title)
+            self.assertFalse(la.due(i, NOW, TRUSTED, False), title)
+        self.assertTrue(la.due(dict(issue(), title="Staff the glade"), NOW, TRUSTED, False))
+
     def test_only_trusted_authors(self):
         self.assertFalse(la.due(issue(author="stranger"), NOW, TRUSTED, False))
         self.assertTrue(la.due(issue(author="Owner"), NOW, TRUSTED, False))
