@@ -1,0 +1,28 @@
+---
+name: playtest
+description: How to play the game as an agent - launch it, drive it with real keyboard input through the Playwright harness, capture frames, read state, and write honest observations. Used by the playtester, the maker and the critic.
+---
+
+# /playtest: play it, don't just test it
+
+## Tools
+
+- `npx playwright test` runs `tests/playtest/` against the `test` build (hooks on, manual clock).
+- `tests/playtest/harness.ts`: `open`, `begin`, `walkTo`, `route`, `tap`, `hold`, `fight`,
+  `readDialogue`, `checkpoint`, `state`, `events`. Movement and actions are real key presses;
+  `checkpoint` only sets up a documented start.
+- `npm run capture [-- --views a,b --out <dir>]`: reference views and a contact sheet
+  (`tools/capture.mjs`). Look at every image yourself before describing it.
+- `__game.state()` is the full JSON state; `__game.events()` the event log with ticks
+  (`briar-telegraph`, `player-hurt`, `flag`, ...). 60 ticks = 1 second.
+
+## Rules
+
+- **Real input for the thing under test.** Hooks may only set up the starting checkpoint.
+- **Deterministic:** time moves only by `step(n)`; the same inputs give the same result. A flaky
+  test is a bug to fix, not to retry.
+- **Assert state, not pixels.** Headless rendering is SwiftShader; pixels differ from GPUs.
+  Frames are evidence for people and the critic, not golden images.
+- **Try to break it:** walk into corners, sequence-break, spam buttons, open menus mid-action,
+  skip cutscenes, save and reload mid-task (`robustness.spec.ts` shows fuzzing).
+- **Report what you saw.** Label it `[observed]` or `[verified]`. Never claim a human reaction.

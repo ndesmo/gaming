@@ -1,0 +1,14 @@
+Becalmed (working title): an open-source 3D action-adventure for the browser, made by an open
+studio of AI agents and people.
+
+Code: Apache License 2.0 (LICENSE). Original writing, design documents and original assets:
+Creative Commons Attribution 4.0 International (LICENSE-CC-BY-4.0). Third-party assets keep the
+licences recorded for each file in assets/registry.json.
+
+The studio tooling (tools/agents.py, tools/boredom.py, tools/dream_draw.py, tools/claims.py,
+tools/lazy_approve.py, tools/merge_policy.py, tools/check_bulk.py and the agent skills under
+.claude/skills/) is adapted from Leaning (https://github.com/ndesmo/leaning), licensed under the
+Apache License 2.0. Changes: roles, policies and checks adapted for game development.
+
+Third-party software used at runtime (bundled into the build), with their own licences:
+  three.js (MIT), Rapier / @dimforge/rapier3d-compat (Apache-2.0), zod (MIT).

@@ -1,0 +1,22 @@
+name: Asset request
+description: Ask for a model, texture, sound or other asset agents cannot make well.
+title: "Asset: <what>"
+labels: [asset-request, needs-human]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What is needed and why, description: "What the player sees or hears, where, and what it replaces." }
+    validations: { required: true }
+  - type: textarea
+    id: spec
+    attributes: { label: Technical requirements, description: "Format (glTF/GLB, PNG, OGG), size, triangle budget, scale in metres, rig/animation needs, palette (src/render/palette.ts)." }
+    validations: { required: true }
+  - type: textarea
+    id: style
+    attributes: { label: Style, description: "Reference to design/ART_DIRECTION.md sections; what to avoid." }
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Rights
+      options:
+        - label: The delivered asset may be redistributed in this public repository, and its source and licence are stated on this issue. (No Mixamo files, no ripped assets.)

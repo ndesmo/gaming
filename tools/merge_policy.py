@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+# Adapted from tools/merge_policy.py in the Leaning project (https://github.com/ndesmo/leaning), Apache-2.0.
+"""Which open pull requests may be merged without the owner, and, in trial mode, say so on each
+one instead of merging.
+
+Standard library only. Run by a scheduled (or dispatched) GitHub Actions workflow from the main
+branch; it reads pull requests through `gh` and never checks out or runs their code.
+
+  python tools/merge_policy.py --reviewer <login>            # trial: comment "would merge"
+  python tools/merge_policy.py --reviewer <login> --dry-run  # print only
+  python tools/merge_policy.py --reviewer <login> --apply    # merge (only when the owner enables it)
+  python tools/merge_policy.py --reviewer <login> --update-behind   # bring ready PRs up to date
+
+A merge queue for a personal repository: GitHub's own needs an organization. A pull request merges
+only when it already contains the current main, so its checks ran on what main will become, and two
+pull requests that pass apart cannot break main together. A ready pull request that is behind main
+is brought up to date (--update-behind, run on a maintainer node with a token whose pushes start
+CI); its review still counts if its own changes did not change.
+
+A pull request is eligible only if all of these hold:
+  - it is open, not a draft, and GitHub reports it mergeable;
+  - every check on its head commit has passed (and there is at least one);
+  - it contains the current main (otherwise it waits for --update-behind);
+  - the critic's (reviewer identity's) latest review comment says "No blocking findings", for its
+    head commit or for an earlier commit with exactly the same changes against main (a merge of
+    main into the branch keeps a review); a comment from any other account never counts;
+  - its author is trusted: the branch lives in this repository (not a fork) and the author is the
+    OWNER, a MEMBER or a COLLABORATOR. A fork's pull request or an outsider's always waits for the
+    owner, however clean its review: the critic reads the diff, it cannot vouch for intent;
+  - it carries none of the labels that ask for a human (needs-human, canon, major-creative);
+  - it touches only ALLOWED paths (game code, content, tests, experiments, playtests, dreams and
+    the ledger), and nothing that changes how the studio works or what it depends on (.claude/,
+    tools/, .github/, quality/, design/ canon, assets/ licensing, package manifests, build config,
+    root docs);
+  - it adds nothing the bulk check refuses (tools/check_bulk.py limits).
+
+A merged pull request's FIX findings are not lost: FIX means "true but misleading or incomplete,
+change it in this PR", yet the PR merges as soon as it has no BLOCKER, before its owner has a pass
+to act. So after merging, the findings marked FIX in the latest review become one issue labelled
+`follow-up` and `correction`, which the author takes without approval.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+
+# Everything not listed waits for the owner. assets/ carries licences; design/ is canon and
+# creative direction; package.json and package-lock.json are the dependency supply chain;
+# vite/ts/playwright config, index.html and quality/ decide what "passing" means.
+ALLOWED = ("src/", "content/", "tests/", "experiments/", "playtests/", "dreams/")
+ALLOWED_FILES = ("LEDGER.md",)
+DEPLOY_WORKFLOW = "pages.yml"      # started after merges that change what the site serves
+DEPLOY_PREFIXES = ("src/", "content/", "assets/", "site/")
+DEPLOY_FILES = ("index.html",)
+MARKER_RE = re.compile(r"<!-- critic-loop sha=([0-9a-f]{7,40}) -->")
+# The critic writes `**Verdict:** No blocking findings`; the older `**Verdict: No blocking
+# findings**` form is accepted too, since both are the critic's own words.
+CLEAN_RE = re.compile(r"(?i)\*\*Verdict:(?:\*\*)?\s*no blocking findings")
+TRIAL_MARK = "<!-- merge-policy sha={sha} -->"
+PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
+TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+HUMAN_LABELS = ("needs-human", "canon", "major-creative")
+
+
+def path_ok(path: str) -> bool:
+    return path in ALLOWED_FILES or path.startswith(ALLOWED)
+
+
+def label_names(pr: dict) -> set:
+    return {(l.get("name") if isinstance(l, dict) else l) or "" for l in pr.get("labels") or []}
+
+
+def author_trusted(pr: dict) -> str:
+    """Why the pull request's author is not trusted to merge without the owner, or "" if they are.
+    Missing fields fail closed: an unknown association is not a trusted one. A fork's branch is
+    never trusted, even from a collaborator, because its head can move outside this repository."""
+    if pr.get("isCrossRepository") is not False:
+        return "from a fork (or unknown origin): the owner merges"
+    assoc = (pr.get("authorAssociation") or "").upper()
+    if assoc not in TRUSTED_ASSOCIATIONS:
+        return f"author association is {assoc or 'unknown'}: the owner merges"
+    return ""
+
+
+def latest_review(comments: list[dict], reviewer: str) -> dict | None:
+    """The critic's most recent review comment, or None. Others never count."""
+    mine = [c for c in comments
+            if ((c.get("author") or {}).get("login") or "").lower() == reviewer.lower()
+            and MARKER_RE.search(c.get("body") or "")]
+    return max(mine, key=lambda c: c.get("createdAt") or "", default=None)
+
+
+def reasons_not(pr: dict, reviewer: str, bulk_problems: list[str], behind: bool = False,
+                same_change=lambda reviewed, head: False) -> list[str]:
+    """Why a pull request may not be merged without the owner; empty if it may. `behind` says it
+    lacks the current main; same_change(reviewed, head) says two commits make the same changes."""
+    out = []
+    if pr.get("isDraft"):
+        out.append("draft")
+    if pr.get("mergeable") != "MERGEABLE":
+        out.append(f"mergeable state is {pr.get('mergeable')}")
+    checks = pr.get("statusCheckRollup") or []
+    states = [(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
+    if not checks:
+        out.append("no checks ran")
+    elif any(s not in PASSED for s in states):
+        out.append("checks not all passed")
+    review = latest_review(pr.get("comments") or [], reviewer)
+    head = pr.get("headRefOid") or ""
+    if not review:
+        out.append(f"no review from {reviewer}")
+    else:
+        sha = MARKER_RE.search(review["body"]).group(1)
+        if not head.startswith(sha) and not same_change(sha, head):
+            out.append("the latest review is for an older commit")
+        elif not CLEAN_RE.search(review["body"]):
+            out.append("the latest review has blocking findings")
+    untrusted = author_trusted(pr)
+    if untrusted:
+        out.append(untrusted)
+    human = sorted(label_names(pr) & set(HUMAN_LABELS))
+    if human:
+        out.append("labelled " + ", ".join(human) + ": the owner decides")
+    other = [f["path"] for f in pr.get("files") or [] if not path_ok(f["path"])]
+    if other:
+        out.append("touches paths the owner merges: " + ", ".join(sorted(other)[:5])
+                   + (" ..." if len(other) > 5 else ""))
+    if not pr.get("files"):
+        out.append("no files")
+    out += [f"bulk: {p}" for p in bulk_problems]
+    if behind:
+        out.append(BEHIND)
+    return out
+
+
+BEHIND = "behind main"
+ITEM_RE = re.compile(r"(?m)^\s*\d+\.\s")
+FIX_RE = re.compile(r"\bFIX\b")          # the severity word; "Fix" or "fixed" never match
+SECTION_END_RE = re.compile(r"(?m)^\s*\*\*(?:Checks|Verdict)\b")
+
+
+def fix_findings(body: str) -> list[str]:
+    """The numbered findings of a review comment whose severity is FIX, each as written."""
+    starts = [m.start() for m in ITEM_RE.finditer(body)] + [len(body)]
+    out = []
+    for a, b in zip(starts, starts[1:]):
+        item = body[a:b]
+        end = SECTION_END_RE.search(item)
+        item = (item[:end.start()] if end else item).strip()
+        if FIX_RE.search(item):
+            out.append(item)
+    return out
+
+
+def fix_issue(pr: dict, findings: list[str]) -> tuple[str, str]:
+    """Title and body of the follow-up issue for a merged pull request's FIX findings."""
+    n = pr["number"]
+    title = f"FIX findings left by #{n}: {pr.get('title', '')}"[:120]
+    body = (f"#{n} merged with these FIX findings from its latest review still open. FIX means "
+            "true but misleading or incomplete, so the change should be corrected.\n\n"
+            + "\n\n".join(findings)
+            + "\n\nCheck each against `main` first: skip any already fixed or withdrawn in a later "
+            "comment on the PR. As a `correction`, the fix may only correct, qualify or complete "
+            "what merged; anything that changes scope or design needs its own issue.\n\n"
+            "Filed automatically by `tools/merge_policy.py` after the merge.")
+    return title, body
+
+
+def git(*args: str) -> str:
+    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:200]}")
+    return r.stdout
+
+
+def own_change(commit: str) -> str:
+    """The changes a commit makes against main (from where it left main): what a review saw."""
+    base = git("merge-base", "origin/main", commit).strip()
+    return git("diff", "--no-color", "--no-ext-diff", base, commit)
+
+
+def make_same_change():
+    def same(reviewed: str, head: str) -> bool:
+        try:
+            return own_change(reviewed) == own_change(head)
+        except RuntimeError:
+            return False               # the reviewed commit is unknown here: not the same
+    return same
+
+
+def is_behind(ref: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", "origin/main", ref]).returncode != 0
+
+
+def needs_deploy(pr: dict) -> bool:
+    """A merge changes what the Pages build serves: game code, content, assets or the page."""
+    return any(f["path"].startswith(DEPLOY_PREFIXES) or f["path"] in DEPLOY_FILES
+               for f in pr.get("files") or [])
+
+
+def gh(*args: str) -> str:
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        raise RuntimeError(f"gh {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def settle_mergeable(pr: dict, tries: int = 4, wait: float = 5.0) -> None:
+    """GitHub computes a pull request's mergeable state lazily: a list query often says UNKNOWN.
+    Asking for the one pull request starts the computation; ask again until it settles."""
+    for _ in range(tries):
+        if pr.get("mergeable") != "UNKNOWN":
+            return
+        time.sleep(wait)
+        pr["mergeable"] = json.loads(gh("pr", "view", str(pr["number"]), "--json",
+                                        "mergeable"))["mergeable"]
+
+
+def fetch_association(pr: dict) -> None:
+    """`gh pr list --json` has no authorAssociation field, so ask the REST API per pull request.
+    On failure it stays unset, which author_trusted treats as untrusted."""
+    try:
+        pr["authorAssociation"] = gh("api", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}",
+                                     "--jq", ".author_association").strip()
+    except RuntimeError:
+        pr.pop("authorAssociation", None)
+
+
+def bulk_problems(number: int) -> list[str]:
+    """tools/check_bulk.py on the pull request's head, run from main's copy (git data only)."""
+    ref = f"refs/remotes/origin/pr/{number}"
+    subprocess.run(["git", "fetch", "-q", "origin", f"+pull/{number}/head:{ref}"], check=True)
+    sys.path.insert(0, "tools")
+    import check_bulk
+    return check_bulk.problems(check_bulk.changes("origin/main", ref))
+
+
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--reviewer", required=True, help="the critic identity's GitHub login")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="print only")
+    mode.add_argument("--apply", action="store_true", help="merge eligible pull requests")
+    mode.add_argument("--update-behind", action="store_true",
+                      help="merge main into ready pull requests that are behind it")
+    args = ap.parse_args()
+    prs = json.loads(gh("pr", "list", "--state", "open", "--limit", "100", "--json",
+                        "number,title,isDraft,mergeable,headRefOid,statusCheckRollup,files,"
+                        "comments,labels,isCrossRepository"))
+    subprocess.run(["git", "fetch", "-q", "origin", "+main:refs/remotes/origin/main"], check=False)
+    same_change = make_same_change()
+    deploy = False
+    for pr in prs:
+        fetch_association(pr)
+        try:
+            settle_mergeable(pr)
+        except RuntimeError:
+            pass                                       # stays UNKNOWN: not eligible this run
+        try:
+            bulk = bulk_problems(pr["number"])
+        except (subprocess.CalledProcessError, RuntimeError, ImportError) as e:
+            bulk = [f"could not check ({e})"]
+        ref = f"refs/remotes/origin/pr/{pr['number']}"
+        behind = is_behind(ref)
+        why = reasons_not(pr, args.reviewer, bulk, behind, same_change)
+        head = pr["headRefOid"]
+        print(f"#{pr['number']}: " + ("ELIGIBLE" if not why else "owner: " + "; ".join(why)))
+        if args.update_behind:
+            if why == [BEHIND]:
+                gh("api", "--method", "PUT", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/update-branch",
+                   "-f", f"expected_head_sha={head}")
+                print(f"#{pr['number']}: brought up to date with main")
+            continue
+        if why or args.dry_run:
+            continue
+        if args.apply:
+            gh("pr", "merge", str(pr["number"]), "--merge", "--match-head-commit", head)
+            print(f"#{pr['number']}: merged" + (" (deploys the site)" if needs_deploy(pr) else ""))
+            fixes = fix_findings(latest_review(pr["comments"], args.reviewer)["body"])
+            if fixes:
+                title, body = fix_issue(pr, fixes)
+                try:
+                    url = gh("issue", "create", "--title", title, "--body", body,
+                             "--label", "follow-up", "--label", "correction").strip()
+                    print(f"#{pr['number']}: {len(fixes)} FIX finding(s) filed as {url}")
+                except RuntimeError as e:          # the merge stands; say what was not filed
+                    print(f"#{pr['number']}: could not file its FIX findings: {e}")
+            deploy = deploy or needs_deploy(pr)
+            continue
+        mark = TRIAL_MARK.format(sha=head)
+        if any(mark in (c.get("body") or "") for c in pr.get("comments") or []):
+            continue                                   # already said so for this commit
+        gh("pr", "comment", str(pr["number"]), "--body",
+           f"{mark}\nMerge policy (trial): this pull request **would merge** without the owner: "
+           f"checks passed, {args.reviewer} found no blocking findings on {head[:7]}, its author "
+           f"is trusted, and it touches only paths the policy allows. Trial mode: nothing was "
+           f"merged.")
+    if deploy:
+        # Merges made with the workflow's token start no other workflow, so deploy explicitly.
+        gh("workflow", "run", DEPLOY_WORKFLOW, "--ref", "main")
+        print(f"started {DEPLOY_WORKFLOW}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

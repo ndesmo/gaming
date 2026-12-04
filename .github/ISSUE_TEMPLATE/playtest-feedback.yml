@@ -1,0 +1,25 @@
+name: Playtest feedback (people)
+description: You played it. Tell us what happened - this is the only evidence that counts for fun.
+title: "Playtest: <one-line summary>"
+labels: [playtest, human-feedback]
+body:
+  - type: input
+    id: build
+    attributes: { label: Build, description: "The version shown at /play/version.txt, or the date you played." }
+  - type: textarea
+    id: did
+    attributes: { label: What you did, description: "Roughly, in order. Where did you go first?" }
+    validations: { required: true }
+  - type: textarea
+    id: felt
+    attributes: { label: What you felt, description: "Bored, curious, lost, delighted, annoyed - and when." }
+    validations: { required: true }
+  - type: textarea
+    id: noticed
+    attributes: { label: What you noticed (or didn't), description: "Anything strange about the world, or your character? (Please answer before reading other people's reports.)" }
+  - type: textarea
+    id: broken
+    attributes: { label: Anything broken or confusing }
+  - type: input
+    id: setup
+    attributes: { label: Setup, description: "Browser, OS, keyboard/mouse or gamepad, rough frame rate if you know it." }

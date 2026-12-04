@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "gates": [
+    {
+      "id": "G0",
+      "title": "Foundations: the studio can build, test and play its own game",
+      "milestone": "M0 Foundations",
+      "status": "open",
+      "criteria": [
+        {
+          "id": "G0.1",
+          "text": "CI is green on main.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G0.2",
+          "text": "The deterministic playtest harness drives the game with real inputs (keyboard, mouse, gamepad events), not by calling game functions.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G0.3",
+          "text": "The GitHub Pages deploy serves a playable build.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G0.4",
+          "text": "A supervisor once-pass of each role completes in dry-run.",
+          "evidence": "observed"
+        },
+        {
+          "id": "G0.5",
+          "text": "The owner has reviewed the governance (merge policy, lazy approval, claims, asset registry, gates).",
+          "evidence": "human"
+        }
+      ],
+      "passed_on": null,
+      "evidence_links": []
+    },
+    {
+      "id": "G1",
+      "title": "Engine proof: the glade prototype feels right to control",
+      "milestone": "M1 Engine proof",
+      "status": "open",
+      "criteria": [
+        {
+          "id": "G1.1",
+          "text": "Movement and camera are rated responsive by the critic, with captures.",
+          "evidence": "agent-judgment"
+        },
+        {
+          "id": "G1.2",
+          "text": "Movement, camera and lock-on combat are rated responsive by at least two human playtesters.",
+          "evidence": "human"
+        },
+        {
+          "id": "G1.3",
+          "text": "The combat encounter is readable: every enemy hit is telegraphed at least 300 ms before it lands.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G1.4",
+          "text": "The light puzzle is solved with real inputs in an automated playthrough.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G1.5",
+          "text": "A full prototype playthrough with real inputs reaches the ending, with no softlock on the automated route.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G1.6",
+          "text": "The frame budget is met on the benchmark scenes.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G1.7",
+          "text": "No severity:critical weakness is open in the milestone.",
+          "evidence": "verified"
+        },
+        {
+          "id": "G1.8",
+          "text": "The owner signs off the controls and combat as the base to build the game on.",
+          "evidence": "human"
+        }
+      ],
+      "passed_on": null,
+      "evidence_links": []
+    }
+  ]
+}

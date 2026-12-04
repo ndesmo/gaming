@@ -1,0 +1,131 @@
+/**
+ * Procedural low-poly figures with simple hierarchical rigs (no skeletons yet). Proportions follow
+ * design/ART_DIRECTION.md: children are about 4.5 heads tall, with large heads and hands, so they
+ * read at gameplay camera distance.
+ */
+import * as THREE from 'three';
+import { PALETTE } from './palette';
+
+const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
+
+function part(geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export interface ChildRig {
+  root: THREE.Group;
+  body: THREE.Group;   // everything above the feet, for leaning and rolling
+  head: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  sword: THREE.Group | null;
+  materials: THREE.MeshStandardMaterial[];
+}
+
+export interface ChildLook { tunic: number; tunicDark: number; hair: number; skin: number; coatLength: number; sword: boolean; ledger: boolean }
+
+export const PLAYER_LOOK: ChildLook = { tunic: PALETTE.tunic, tunicDark: PALETTE.tunicDark, hair: PALETTE.hair, skin: PALETTE.skin, coatLength: 0.42, sword: true, ledger: false };
+export const PELL_LOOK: ChildLook = { tunic: PALETTE.pellCoat, tunicDark: 0x5e2a20, hair: PALETTE.pellHair, skin: 0xd9a27a, coatLength: 0.62, sword: false, ledger: true };
+
+export function makeChild(look: ChildLook): ChildRig {
+  const materials: THREE.MeshStandardMaterial[] = [];
+  const m = (c: number) => { const x = mat(c); materials.push(x); return x; };
+  const skin = m(look.skin), tunic = m(look.tunic), dark = m(look.tunicDark), hair = m(look.hair);
+
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  // Legs pivot at the hips (y 0.55).
+  const leg = (x: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0.55, 0);
+    g.add(part(new THREE.BoxGeometry(0.13, 0.5, 0.14), dark, 0, -0.27, 0));
+    g.add(part(new THREE.BoxGeometry(0.15, 0.08, 0.22), m(PALETTE.woodDark), 0, -0.52, 0.03));
+    body.add(g);
+    return g;
+  };
+  const legL = leg(-0.1), legR = leg(0.1);
+
+  // Tunic or coat: a flared, eight-sided cone.
+  const torso = part(new THREE.CylinderGeometry(0.17, 0.27 + look.coatLength * 0.12, 0.55 + look.coatLength * 0.25, 8), tunic, 0, 0.83 - look.coatLength * 0.1, 0);
+  body.add(torso);
+  body.add(part(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 8), dark, 0, 0.72, 0)); // belt
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.2, 0);
+  head.add(part(new THREE.IcosahedronGeometry(0.21, 1), skin, 0, 0.1, 0));
+  const cap = part(new THREE.SphereGeometry(0.225, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.13, -0.02);
+  cap.rotation.x = -0.25;
+  head.add(cap);
+  const eyeM = m(0x1a1410);
+  head.add(part(new THREE.SphereGeometry(0.025, 6, 4), eyeM, -0.075, 0.1, 0.19));
+  head.add(part(new THREE.SphereGeometry(0.025, 6, 4), eyeM, 0.075, 0.1, 0.19));
+  body.add(head);
+
+  // Arms pivot at the shoulders.
+  const arm = (x: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 1.05, 0);
+    g.add(part(new THREE.BoxGeometry(0.1, 0.42, 0.11), tunic, 0, -0.2, 0));
+    g.add(part(new THREE.IcosahedronGeometry(0.065, 0), skin, 0, -0.44, 0));
+    body.add(g);
+    return g;
+  };
+  const armL = arm(-0.27), armR = arm(0.27);
+
+  let sword: THREE.Group | null = null;
+  if (look.sword) {
+    sword = new THREE.Group();
+    sword.position.set(0, -0.45, 0.02);
+    sword.add(part(new THREE.BoxGeometry(0.05, 0.12, 0.05), m(PALETTE.woodDark), 0, 0, 0));
+    sword.add(part(new THREE.BoxGeometry(0.2, 0.04, 0.05), m(PALETTE.woodDark), 0, 0.07, 0));
+    sword.add(part(new THREE.BoxGeometry(0.06, 0.62, 0.025), m(PALETTE.wood), 0, 0.4, 0));
+    sword.rotation.x = Math.PI / 2;
+    armR.add(sword);
+  }
+  if (look.ledger) {
+    armL.add(part(new THREE.BoxGeometry(0.22, 0.28, 0.06), m(PALETTE.ledger), 0.02, -0.42, 0.1));
+  }
+  return { root, body, head, armL, armR, legL, legR, sword, materials };
+}
+
+/** Whether a figure casts shadows. The player's does not: that is the story. */
+export function setCastShadow(obj: THREE.Object3D, cast: boolean): void {
+  obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = cast; });
+}
+
+export interface BriarRig { root: THREE.Group; body: THREE.Group; eyes: THREE.MeshStandardMaterial; thorns: THREE.Group }
+
+export function makeBriar(seed: number): BriarRig {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const core = part(new THREE.IcosahedronGeometry(0.55, 0), mat(PALETTE.briar), 0, 0.55, 0);
+  core.scale.set(1, 0.8, 1.15);
+  body.add(core);
+  const thorns = new THREE.Group();
+  const thornM = mat(PALETTE.briarThorn);
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 18; i++) {
+    const t = part(new THREE.ConeGeometry(0.06, 0.45 + rnd() * 0.35, 4), thornM);
+    const a = rnd() * Math.PI * 2, e = rnd() * 1.2 - 0.1;
+    t.position.set(Math.cos(a) * Math.cos(e) * 0.5, 0.55 + Math.sin(e) * 0.45, Math.sin(a) * Math.cos(e) * 0.58);
+    t.lookAt(t.position.clone().multiplyScalar(3).setY(t.position.y * 2.2));
+    t.rotateX(Math.PI / 2);
+    thorns.add(t);
+  }
+  body.add(thorns);
+  const eyes = new THREE.MeshStandardMaterial({ color: PALETTE.briarEye, emissive: PALETTE.briarEye, emissiveIntensity: 1.2, flatShading: true });
+  body.add(part(new THREE.IcosahedronGeometry(0.07, 0), eyes, -0.17, 0.72, 0.52));
+  body.add(part(new THREE.IcosahedronGeometry(0.07, 0), eyes, 0.17, 0.72, 0.52));
+  return { root, body, eyes, thorns };
+}

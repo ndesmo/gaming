@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { Rng } from '../../src/engine/rng';
+import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
+import { discInCylinderShadow } from '../../src/game/shadow-geometry';
+import { chooseBranch, Conversation, CutscenePlayer, Flags } from '../../src/game/story';
+import { Cutscene, Dialogue, Region } from '../../src/content/schema';
+import { validateContent } from '../../src/content/validate';
+import { makeTerrain, placeTrees } from '../../src/world/terrain';
+
+const content = join(__dirname, '..', '..', 'content');
+const json = (p: string) => JSON.parse(readFileSync(join(content, p), 'utf8'));
+const all = (dir: string) => readdirSync(join(content, dir)).map((f) => json(`${dir}/${f}`));
+const glade = Region.parse(json('regions/glade.json'));
+
+describe('rng', () => {
+  it('replays the same sequence from the same seed', () => {
+    const a = new Rng('x'), b = new Rng('x');
+    expect(Array.from({ length: 5 }, () => a.next())).toEqual(Array.from({ length: 5 }, () => b.next()));
+  });
+  it('forks independent streams', () => {
+    const a = new Rng(1).fork('a'), b = new Rng(1).fork('b');
+    expect(a.next()).not.toEqual(b.next());
+  });
+});
+
+describe('terrain', () => {
+  it('is deterministic and places the same trees every time', () => {
+    const t1 = makeTerrain(glade), t2 = makeTerrain(glade);
+    expect(t1.heightAt(12.3, -4.5)).toEqual(t2.heightAt(12.3, -4.5));
+    expect(placeTrees(glade, t1)).toEqual(placeTrees(glade, t2));
+  });
+  it('keeps trees out of keep-clear circles', () => {
+    const trees = placeTrees(glade, makeTerrain(glade));
+    for (const c of glade.trees.keepClear) for (const t of trees) expect(Math.hypot(t.x - c.at.x, t.z - c.at.z)).toBeGreaterThanOrEqual(c.radius);
+  });
+});
+
+describe('saves', () => {
+  const current: SaveData = { version: SAVE_VERSION, region: 'glade', position: { x: 1, y: 2, z: 3 }, yaw: 0, health: 3, maxHealth: 4, flags: ['met-pell'], playTime: 10, lantern: { carried: true, socket: null, x: 1, z: 3 } };
+  it('migrates a v1 save (quarter hearts, no lantern) forward', () => {
+    const v1 = { version: 1, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 12, maxHealth: 16, flags: ['met-pell'], playTime: 5 };
+    const s = migrate(v1);
+    expect(s.version).toBe(SAVE_VERSION);
+    expect(s.health).toBe(3);
+    expect(s.maxHealth).toBe(4);
+    expect(s.lantern.carried).toBe(false);
+  });
+  it('refuses saves from a newer build rather than corrupting them', () => {
+    expect(() => migrate({ ...current, version: SAVE_VERSION + 1 })).toThrow(/newer/);
+  });
+  it('keeps an unreadable save aside instead of deleting it', () => {
+    const store = new Map<string, string>([['kept-wood.save', '{nonsense']]);
+    const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    expect(readSave(s)).toBeNull();
+    expect([...store.keys()].some((k) => k.startsWith('kept-wood.save.unreadable'))).toBe(true);
+  });
+  it('round-trips', () => {
+    const store = new Map<string, string>();
+    const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    writeSave(s, current);
+    expect(readSave(s)).toEqual(current);
+  });
+});
+
+describe('the dim ring puzzle geometry', () => {
+  const p = glade.puzzle;
+  const covered = (socket: string) => {
+    const at = p.sockets.find((s) => s.id === socket)!.at;
+    return discInCylinderShadow(at, p.stone.at, p.stone.radius, p.seal.at, p.seal.radius);
+  };
+  it('has exactly one socket that shadows the seal', () => {
+    expect(p.sockets.filter((s) => covered(s.id)).map((s) => s.id)).toEqual(['socket-west']);
+  });
+  it('needs the disc wholly inside the wedge', () => {
+    expect(discInCylinderShadow({ x: 0, z: 0 }, { x: 5, z: 0 }, 1, { x: 12, z: 0 }, 0.5)).toBe(true);
+    expect(discInCylinderShadow({ x: 0, z: 0 }, { x: 5, z: 0 }, 1, { x: 12, z: 2.6 }, 0.5)).toBe(false);
+    expect(discInCylinderShadow({ x: 0, z: 0 }, { x: 5, z: 0 }, 1, { x: 3, z: 0 }, 0.5)).toBe(false); // in front
+  });
+});
+
+describe('story', () => {
+  const pell = Dialogue.parse(json('dialogue/pell.json'));
+  it('chooses Pell\'s branch from flags', () => {
+    expect(chooseBranch(pell, new Flags(), new Set())!.id).toBe('first-light');
+    expect(chooseBranch(pell, new Flags(['met-pell']), new Set())!.id).toBe('brambles');
+    expect(chooseBranch(pell, new Flags(['met-pell', 'briars-cleared']), new Set())!.id).toBe('dim-ring');
+    expect(chooseBranch(pell, new Flags(['met-pell', 'seal-opened']), new Set())!.id).toBe('after-seal');
+  });
+  it('reveals text, completes on a press, then advances', () => {
+    let ended = false;
+    const c = new Conversation([{ speaker: 'pell', text: 'abc' }, { speaker: 'pell', text: 'de' }], () => { ended = true; });
+    expect(c.advance()).toBe(true); // completes the reveal
+    expect(c.advance()).toBe(true); // next line
+    expect(c.index).toBe(1);
+    c.advance(); expect(c.advance()).toBe(false);
+    expect(ended).toBe(true);
+  });
+  it('a skipped cutscene leaves the same flags as a watched one', () => {
+    const def = Cutscene.parse(json('cutscenes/shadow-at-the-door.json'));
+    const run = (skip: boolean) => {
+      const flags = new Flags();
+      const sink = { camera() {}, say() {}, fade() {}, title() {}, flag: (f: string) => void flags.add(f) };
+      const p = new CutscenePlayer(def, sink);
+      if (skip) p.skip();
+      for (let i = 0; i < 6000 && !p.done; i++) p.tick(1 / 60);
+      return flags.list();
+    };
+    expect(run(true)).toEqual(run(false));
+    expect(run(true)).toContain('slice-complete');
+  });
+});
+
+describe('content validation', () => {
+  const raw = () => ({ regions: all('regions'), dialogue: all('dialogue'), cutscenes: all('cutscenes'), speakers: json('speakers.json') });
+  it('accepts the shipped content', () => {
+    expect(validateContent(raw())).toEqual([]);
+  });
+  it('catches a condition on a flag nothing sets', () => {
+    const r = raw();
+    r.dialogue[0].branches[0].when = { 'mispelled-flag': true };
+    expect(validateContent(r).join('\n')).toMatch(/mispelled-flag/);
+  });
+  it('catches a missing dialogue reference', () => {
+    const r = raw();
+    r.regions[0].npcs[0].dialogue = 'nobody';
+    expect(validateContent(r).join('\n')).toMatch(/missing dialogue nobody/);
+  });
+});

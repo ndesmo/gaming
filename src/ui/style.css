@@ -1,0 +1,65 @@
+/* Interface: see design/ART_DIRECTION.md, "Interface". Ink on dusk; a book's typography, not a
+   dashboard's. Nothing on screen that the moment doesn't need. */
+:root {
+  --ink: #f3e9d2;
+  --ink-dim: #c9bc9f;
+  --panel: rgba(18, 16, 22, 0.78);
+  --edge: rgba(232, 176, 74, 0.35);
+  --amber: #e8b04a;
+  --text-scale: 1;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0e0d12; color: var(--ink); font-family: var(--serif); }
+#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+#overlay { position: fixed; inset: 0; pointer-events: none; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 1.2rem; letter-spacing: 0.08em; color: var(--ink-dim); background: #0e0d12; transition: opacity 0.8s; }
+body.loaded #loading { opacity: 0; pointer-events: none; }
+
+.hud { position: absolute; inset: 0; font-size: calc(18px * var(--text-scale)); }
+.hearts { position: absolute; top: 22px; left: 26px; display: flex; gap: 6px; }
+.heart { width: 22px; height: 20px; position: relative; opacity: 0.35; }
+.heart::before { content: "♥"; position: absolute; inset: -6px 0 0 0; font-size: 26px; line-height: 1; color: #d9583b; text-shadow: 0 1px 2px #000; }
+.heart.full { opacity: 1; }
+.hud[data-mode="title"] .hearts, .hud[data-mode="cutscene"] .hearts, .hud[data-mode="ended"] .hearts { opacity: 0; }
+
+.prompt { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); padding: 0.45em 1.1em; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; opacity: 0; transition: opacity 0.2s; letter-spacing: 0.04em; }
+.prompt.show { opacity: 1; }
+
+.dialogue { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); width: min(780px, 88vw); min-height: 4.6em; padding: 1em 1.4em 1.2em; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; opacity: 0; transition: opacity 0.18s; line-height: 1.45; }
+.dialogue.show { opacity: 1; }
+.dialogue .speaker { font-variant: small-caps; letter-spacing: 0.08em; margin-bottom: 0.3em; font-size: 0.95em; }
+.dialogue .text { font-size: 1.08em; }
+.dialogue .more { position: absolute; right: 1em; bottom: 0.4em; color: var(--amber); opacity: 0; }
+.dialogue.done .more { opacity: 1; animation: bob 1s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(3px); } }
+
+.subtitle { position: absolute; bottom: 9%; left: 50%; transform: translateX(-50%); max-width: 80vw; text-align: center; font-size: 1.25em; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.4s; font-style: italic; }
+.subtitle.show { opacity: 1; }
+.subtitle .who { font-style: normal; font-variant: small-caps; margin-right: 0.6em; letter-spacing: 0.06em; }
+
+.toast { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); font-style: italic; color: var(--ink-dim); opacity: 0; transition: opacity 0.6s; text-shadow: 0 1px 3px #000; }
+.toast.show { opacity: 1; }
+
+.fade { position: absolute; inset: 0; background: #07060a; opacity: 0; }
+
+.card { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(2.4rem, 7vw, 5rem); letter-spacing: 0.18em; font-variant: small-caps; text-shadow: 0 2px 18px rgba(0,0,0,0.7); opacity: 0; transition: opacity 1.4s; }
+.card.show { opacity: 1; }
+.hud[data-mode="title"] .card::after { content: "press E, J, Space or click to wake"; position: absolute; top: 62%; font-size: 1rem; letter-spacing: 0.14em; color: var(--ink-dim); animation: breathe 3s ease-in-out infinite; }
+.hud[data-mode="title"] .card { background: radial-gradient(ellipse at center, rgba(14,13,18,0.1), rgba(14,13,18,0.55)); }
+@keyframes breathe { 50% { opacity: 0.45; } }
+
+.reticle { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.15s; }
+.reticle.show { opacity: 1; }
+.reticle::before { content: ""; position: absolute; left: -9px; top: -18px; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 12px solid var(--amber); filter: drop-shadow(0 0 3px #000); animation: bob 0.8s ease-in-out infinite; }
+
+.menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw); padding: 1.6em 2em; background: rgba(14, 13, 18, 0.92); border: 1px solid var(--edge); border-radius: 4px; display: none; pointer-events: auto; }
+.menu.show { display: block; }
+.menu h2 { margin: 0 0 0.8em; font-weight: normal; letter-spacing: 0.2em; font-variant: small-caps; color: var(--amber); }
+.menu .row { display: flex; justify-content: space-between; align-items: center; margin: 0.55em 0; gap: 1em; }
+.menu .controls { margin: 1.2em 0; font-size: 0.82em; color: var(--ink-dim); line-height: 1.6; }
+.menu button { font: inherit; color: #1a140c; background: var(--amber); border: none; padding: 0.5em 1.4em; border-radius: 3px; cursor: pointer; margin-right: 0.6em; }
+.menu button.secondary { background: transparent; color: var(--ink-dim); border: 1px solid var(--edge); }
+.menu button:focus-visible, .menu input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }
+@media (prefers-reduced-motion: reduce) { .dialogue.done .more, .reticle::before, .hud[data-mode="title"] .card::after { animation: none; } }

@@ -1,0 +1,45 @@
+name: Music request
+description: Ask a human contributor for a piece of music (agents file these with /asset-request).
+title: "Music: <purpose>"
+labels: [asset-request, audio, needs-human]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests for music the game needs. Generated music (e.g. Suno) can only be accepted if it was made on a plan that grants commercial rights and downloaded through the service; free-plan output is for personal, non-commercial use. See `.claude/skills/asset-request/SKILL.md`.
+  - type: input
+    id: purpose
+    attributes: { label: Purpose, description: "What the track is for, and its cue id." }
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes: { label: Where it plays, description: "Location or scene; loop or one-shot." }
+    validations: { required: true }
+  - type: textarea
+    id: feeling
+    attributes: { label: Intended feeling, description: "One plain sentence about what the player should feel." }
+    validations: { required: true }
+  - type: textarea
+    id: direction
+    attributes: { label: Musical direction, description: "Instrumentation, mode/key, tempo, dynamics, relation to the leitmotifs in design/AUDIO_DIRECTION.md." }
+    validations: { required: true }
+  - type: input
+    id: duration
+    attributes: { label: Duration, loop points and transitions }
+    validations: { required: true }
+  - type: textarea
+    id: suno
+    attributes: { label: Suno style prompt, description: "One ready-to-paste line, under 200 characters, no artist names." }
+    validations: { required: true }
+  - type: textarea
+    id: lyrics
+    attributes: { label: Lyrics, description: "Only if genuinely needed. Usually: none (instrumental)." }
+  - type: textarea
+    id: delivery
+    attributes: { label: Delivery, value: ".ogg (Vorbis q5-6) or .mp3 192k, 44.1 kHz stereo, about -16 LUFS. File: assets/music/<id>.ogg" }
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Rights (for the contributor delivering the file)
+      options:
+        - label: I have the right to redistribute this file in this public repository, under CC BY 4.0 or a compatible licence, and I state how it was made on this issue.

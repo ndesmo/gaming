@@ -1,0 +1,299 @@
+{
+  "id": "glade",
+  "name": "The Lantern Glade",
+  "seed": 1207,
+  "terrain": {
+    "size": 160,
+    "resolution": 112,
+    "rimHeight": 16,
+    "roughness": 1.1,
+    "flats": [
+      {
+        "at": {
+          "x": -28,
+          "z": 38
+        },
+        "radius": 9,
+        "height": 0.6
+      },
+      {
+        "at": {
+          "x": 30,
+          "z": -25
+        },
+        "radius": 13,
+        "height": -0.4
+      },
+      {
+        "at": {
+          "x": 0,
+          "z": 8
+        },
+        "radius": 10,
+        "height": 0.0
+      },
+      {
+        "at": {
+          "x": 0,
+          "z": -55
+        },
+        "radius": 12,
+        "height": 1.5
+      }
+    ],
+    "pond": {
+      "at": {
+        "x": -30,
+        "z": -4
+      },
+      "radius": 9,
+      "depth": 1.6
+    }
+  },
+  "spawn": {
+    "at": {
+      "x": -27,
+      "z": 41
+    },
+    "yaw": 2.6
+  },
+  "trees": {
+    "count": 170,
+    "keepClear": [
+      {
+        "at": {
+          "x": -28,
+          "z": 38
+        },
+        "radius": 12
+      },
+      {
+        "at": {
+          "x": 30,
+          "z": -25
+        },
+        "radius": 12
+      },
+      {
+        "at": {
+          "x": 0,
+          "z": 8
+        },
+        "radius": 13
+      },
+      {
+        "at": {
+          "x": -30,
+          "z": -4
+        },
+        "radius": 12
+      },
+      {
+        "at": {
+          "x": 0,
+          "z": -55
+        },
+        "radius": 14
+      },
+      {
+        "at": {
+          "x": -14,
+          "z": 24
+        },
+        "radius": 6
+      },
+      {
+        "at": {
+          "x": 14,
+          "z": -8
+        },
+        "radius": 6
+      },
+      {
+        "at": {
+          "x": -47,
+          "z": -22
+        },
+        "radius": 5
+      },
+      {
+        "at": {
+          "x": -8,
+          "z": 17
+        },
+        "radius": 6
+      },
+      {
+        "at": {
+          "x": 8,
+          "z": -1
+        },
+        "radius": 6
+      },
+      {
+        "at": {
+          "x": 20,
+          "z": -17
+        },
+        "radius": 6
+      },
+      {
+        "at": {
+          "x": -38,
+          "z": -20
+        },
+        "radius": 7
+      },
+      {
+        "at": {
+          "x": -50,
+          "z": -28
+        },
+        "radius": 5
+      }
+    ]
+  },
+  "landmarks": [
+    {
+      "id": "great-tree",
+      "kind": "great-tree",
+      "at": {
+        "x": 0,
+        "z": -55
+      },
+      "scale": 1
+    },
+    {
+      "id": "treehouse",
+      "kind": "treehouse",
+      "at": {
+        "x": -31,
+        "z": 36
+      },
+      "scale": 1
+    },
+    {
+      "id": "dim-ring-canopy",
+      "kind": "canopy",
+      "at": {
+        "x": 30,
+        "z": -25
+      },
+      "scale": 1
+    },
+    {
+      "id": "pond-rocks",
+      "kind": "rocks",
+      "at": {
+        "x": -45,
+        "z": -18
+      },
+      "scale": 1
+    }
+  ],
+  "npcs": [
+    {
+      "id": "pell",
+      "name": "Pell",
+      "at": {
+        "x": -20,
+        "z": 31
+      },
+      "yaw": -2.4,
+      "dialogue": "pell",
+      "look": "pell"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "path-briars",
+      "clearsFlag": "briars-cleared",
+      "enemies": [
+        {
+          "id": "briar-a",
+          "kind": "briar",
+          "at": {
+            "x": 3,
+            "z": 10
+          }
+        },
+        {
+          "id": "briar-b",
+          "kind": "briar",
+          "at": {
+            "x": -4,
+            "z": 4
+          }
+        }
+      ]
+    }
+  ],
+  "puzzle": {
+    "id": "dim-ring",
+    "stone": {
+      "at": {
+        "x": 30,
+        "z": -25
+      },
+      "radius": 0.9,
+      "height": 3.4
+    },
+    "sockets": [
+      {
+        "id": "socket-west",
+        "at": {
+          "x": 25,
+          "z": -25
+        }
+      },
+      {
+        "id": "socket-south",
+        "at": {
+          "x": 30,
+          "z": -19.5
+        }
+      },
+      {
+        "id": "socket-east",
+        "at": {
+          "x": 34.5,
+          "z": -30
+        }
+      }
+    ],
+    "seal": {
+      "at": {
+        "x": 36.5,
+        "z": -25
+      },
+      "radius": 1.1
+    },
+    "lanternStart": {
+      "x": -16.5,
+      "z": 27.5
+    },
+    "solvesFlag": "seal-opened"
+  },
+  "secrets": [
+    {
+      "id": "counting-stone",
+      "at": {
+        "x": -47.5,
+        "z": -22.5
+      },
+      "radius": 2.2,
+      "dialogue": "counting-stone",
+      "flag": "found-counting-stone",
+      "reward": "heart"
+    }
+  ],
+  "exit": {
+    "at": {
+      "x": 36.5,
+      "z": -25
+    },
+    "radius": 1.4,
+    "requires": "seal-opened",
+    "cutscene": "shadow-at-the-door"
+  }
+}

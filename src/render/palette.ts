@@ -1,0 +1,52 @@
+/**
+ * The palette, from design/ART_DIRECTION.md. Colours are chosen as a set for dawn light: warm
+ * key light, cool blue-violet shadow, greens that lean blue in shade and gold in sun. Add a colour
+ * here, with a reason, rather than inlining one in a mesh.
+ */
+export const PALETTE = {
+  skyTop: 0x3a4c80,
+  skyHorizon: 0xf7bf94,
+  sunGlow: 0xffd9a0,
+  fog: 0xd8b597,
+  sun: 0xffcf96,
+  ambientSky: 0x9fb2dc,
+  ambientGround: 0x4a3b2c,
+
+  grass: 0x5a7140,
+  grassLight: 0x8a9a52,
+  earth: 0x7b6347,
+  rock: 0x7e786d,
+  rockDark: 0x5c5852,
+  moss: 0x6f8a45,
+
+  bark: 0x4b3a2c,
+  barkOld: 0x5d4a3a,
+  leafDeep: 0x2c4634,
+  leaf: 0x3d5c38,
+  leafSun: 0x6b8444,
+  needle: 0x2a4238,
+
+  wood: 0x8a6440,
+  woodDark: 0x5a3f28,
+  thatch: 0x9a7a48,
+  stone: 0x8b867b,
+  stoneCarve: 0xb7d0e8,
+
+  water: 0x3f6f78,
+  lantern: 0xffb347,
+  lanternLight: 0xffc070,
+
+  // Characters
+  skin: 0xe0ad84,
+  tunic: 0x5f7a4a,
+  tunicDark: 0x41573a,
+  hair: 0x4a3020,
+  pellCoat: 0x8c3f2e,
+  pellHair: 0xc9873c,
+  ledger: 0x3b2b24,
+  briar: 0x2f2a22,
+  briarThorn: 0x5b4632,
+  briarEye: 0xffa23a,
+  briarEyeAngry: 0xff4a1c,
+  shadowFigure: 0x141826,
+} as const;

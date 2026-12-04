@@ -1,0 +1,227 @@
+/**
+ * The player: movement, attack combo, dodge, guard and parry, taking hits.
+ *
+ * Feel targets (design/GAME_DESIGN.md, "Combat must feel good before it is complicated"):
+ * - responsive: input acts on the next tick; attacks and dodges buffer for 0.2 s;
+ * - readable: every action has a wind-up, an active window and a recovery, in ticks;
+ * - forgiving at the edges: dodges are invulnerable for most of their length, a parry window is
+ *   generous, and hits knock the player clear rather than stun-locking them.
+ */
+import type { InputFrame } from '../engine/input';
+
+export type PlayerState = 'move' | 'attack' | 'dodge' | 'hurt' | 'down';
+
+export const TUNING = {
+  runSpeed: 5.4,
+  strafeSpeed: 4.0,
+  guardSpeed: 1.8,
+  accel: 38,
+  decel: 46,
+  turnRate: 14,
+  gravity: 26,
+  attack: [
+    // seconds: wind-up, active, recovery; reach in metres; arc half-angle in radians
+    { windup: 0.07, active: 0.11, recovery: 0.2, reach: 1.75, arc: 1.25, lunge: 2.4 },
+    { windup: 0.06, active: 0.11, recovery: 0.22, reach: 1.75, arc: 1.25, lunge: 2.4 },
+    { windup: 0.11, active: 0.14, recovery: 0.36, reach: 2.0, arc: 1.5, lunge: 3.6 },
+  ],
+  dodge: { duration: 0.42, speed: 9.5, invulnFrom: 0.03, invulnTo: 0.32 },
+  hurt: { duration: 0.36, knockback: 6.5, invuln: 0.9 },
+  buffer: 0.2,
+  parryWindow: 0.18,
+  guardArc: 1.35,
+} as const;
+
+export interface PlayerEvents {
+  swing(step: number): void;
+  hitWindow(step: number, reach: number, arc: number): void;
+  dodged(): void;
+  hurt(): void;
+  blocked(parry: boolean): void;
+  down(): void;
+}
+
+export class Player {
+  x = 0; y = 0; z = 0;
+  yaw = 0;
+  vx = 0; vz = 0; vy = 0;
+  grounded = true;
+  state: PlayerState = 'move';
+  stateTime = 0;
+  combo = 0;
+  health = 3;
+  maxHealth = 3;
+  invuln = 0;
+  guarding = false;
+  guardHeldFor = 0;
+  lockTargetYaw: number | null = null;
+  private buffered: { action: 'attack' | 'dodge'; age: number } | null = null;
+  private hitThisSwing = false;
+  private dodgeDir = { x: 0, z: 1 };
+  /** Animation phase for walking, advanced by distance travelled. */
+  stride = 0;
+  speed = 0;
+
+  constructor(private events: PlayerEvents) {}
+
+  get attackStep() { return TUNING.attack[Math.min(this.combo, 2)]; }
+
+  /** Facing as a unit vector on the ground. */
+  get facing() { return { x: Math.sin(this.yaw), z: Math.cos(this.yaw) }; }
+
+  isInvulnerable(): boolean {
+    if (this.invuln > 0) return true;
+    if (this.state === 'dodge') return this.stateTime >= TUNING.dodge.invulnFrom && this.stateTime <= TUNING.dodge.invulnTo;
+    return false;
+  }
+
+  private enter(state: PlayerState) {
+    this.state = state;
+    this.stateTime = 0;
+    this.hitThisSwing = false;
+  }
+
+  /**
+   * One tick. `camYaw` makes movement camera-relative. Returns the desired displacement for the
+   * physics controller to resolve.
+   */
+  update(dt: number, input: InputFrame, camYaw: number, frozen: boolean): { dx: number; dy: number; dz: number } {
+    this.stateTime += dt;
+    this.invuln = Math.max(0, this.invuln - dt);
+    if (frozen) return { dx: 0, dy: 0, dz: 0 };
+
+    if (input.pressed.attack) this.buffered = { action: 'attack', age: 0 };
+    else if (input.pressed.dodge) this.buffered = { action: 'dodge', age: 0 };
+    else if (this.buffered && (this.buffered.age += dt) > TUNING.buffer) this.buffered = null;
+
+    // Camera-relative intent.
+    const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+    const ix = input.move.x * cos + input.move.y * sin;
+    const iz = -input.move.x * sin + input.move.y * cos;
+    const intent = Math.hypot(ix, iz);
+
+    this.guarding = input.held.guard && (this.state === 'move');
+    this.guardHeldFor = this.guarding ? this.guardHeldFor + dt : 0;
+
+    let targetVx = 0, targetVz = 0;
+    switch (this.state) {
+      case 'move': {
+        const speed = this.guarding ? TUNING.guardSpeed : this.lockTargetYaw !== null ? TUNING.strafeSpeed : TUNING.runSpeed;
+        targetVx = ix * speed; targetVz = iz * speed;
+        if (this.lockTargetYaw !== null) this.turnToward(this.lockTargetYaw, dt);
+        else if (intent > 0.1) this.turnToward(Math.atan2(ix, iz), dt);
+        if (this.buffered?.action === 'attack') {
+          this.buffered = null;
+          this.combo = 0;
+          if (intent > 0.1 && this.lockTargetYaw === null) this.yaw = Math.atan2(ix, iz);
+          this.enter('attack');
+          this.events.swing(0);
+        } else if (this.buffered?.action === 'dodge') {
+          this.buffered = null;
+          this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: -this.facing.x, z: -this.facing.z };
+          if (this.lockTargetYaw === null && intent > 0.1) this.yaw = Math.atan2(ix, iz);
+          this.enter('dodge');
+          this.events.dodged();
+        }
+        break;
+      }
+      case 'attack': {
+        const a = this.attackStep;
+        const t = this.stateTime;
+        if (t >= a.windup && t < a.windup + a.active) {
+          targetVx = this.facing.x * a.lunge; targetVz = this.facing.z * a.lunge;
+          if (!this.hitThisSwing) { this.hitThisSwing = true; this.events.hitWindow(this.combo, a.reach, a.arc); }
+        }
+        const total = a.windup + a.active + a.recovery;
+        // Chain the next swing from the active window onward, if one was buffered.
+        if (t >= a.windup + a.active * 0.5 && this.buffered?.action === 'attack' && this.combo < 2) {
+          this.buffered = null;
+          this.combo++;
+          if (intent > 0.1 && this.lockTargetYaw === null) this.yaw = Math.atan2(ix, iz);
+          this.enter('attack');
+          this.events.swing(this.combo);
+        } else if (t >= a.windup + a.active && this.buffered?.action === 'dodge') {
+          this.buffered = null;
+          this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: -this.facing.x, z: -this.facing.z };
+          this.enter('dodge');
+          this.events.dodged();
+        } else if (t >= total) {
+          this.enter('move');
+        }
+        break;
+      }
+      case 'dodge': {
+        const d = TUNING.dodge;
+        const k = 1 - Math.min(1, this.stateTime / d.duration);
+        targetVx = this.dodgeDir.x * d.speed * (0.35 + 0.65 * k);
+        targetVz = this.dodgeDir.z * d.speed * (0.35 + 0.65 * k);
+        this.vx = targetVx; this.vz = targetVz;
+        if (this.stateTime >= d.duration) this.enter('move');
+        break;
+      }
+      case 'hurt':
+        if (this.stateTime >= TUNING.hurt.duration) this.enter(this.health > 0 ? 'move' : 'down');
+        break;
+      case 'down':
+        break;
+    }
+
+    if (this.state !== 'dodge' && this.state !== 'hurt') {
+      const rate = Math.hypot(targetVx, targetVz) > Math.hypot(this.vx, this.vz) ? TUNING.accel : TUNING.decel;
+      this.vx = approach(this.vx, targetVx, rate * dt);
+      this.vz = approach(this.vz, targetVz, rate * dt);
+    } else if (this.state === 'hurt') {
+      this.vx = approach(this.vx, 0, 20 * dt);
+      this.vz = approach(this.vz, 0, 20 * dt);
+    }
+
+    this.vy = this.grounded ? -2 : this.vy - TUNING.gravity * dt;
+    this.speed = Math.hypot(this.vx, this.vz);
+    this.stride += this.speed * dt;
+    return { dx: this.vx * dt, dy: this.vy * dt, dz: this.vz * dt };
+  }
+
+  private turnToward(target: number, dt: number) {
+    let d = target - this.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    const step = TUNING.turnRate * dt;
+    this.yaw += Math.abs(d) < step ? d : Math.sign(d) * step;
+  }
+
+  /**
+   * An enemy's hit from position (fx, fz). Returns what happened, so the attacker can react
+   * (a parried attacker is staggered).
+   */
+  receiveHit(fx: number, fz: number, damage: number): 'ignored' | 'blocked' | 'parried' | 'hurt' {
+    if (this.state === 'down' || this.isInvulnerable()) return 'ignored';
+    const toward = Math.atan2(fx - this.x, fz - this.z);
+    const off = Math.abs(Math.atan2(Math.sin(toward - this.yaw), Math.cos(toward - this.yaw)));
+    if (this.guarding && off < TUNING.guardArc) {
+      const parry = this.guardHeldFor <= TUNING.parryWindow;
+      this.events.blocked(parry);
+      const away = Math.hypot(this.x - fx, this.z - fz) || 1;
+      this.vx = ((this.x - fx) / away) * (parry ? 1.5 : 3.5);
+      this.vz = ((this.z - fz) / away) * (parry ? 1.5 : 3.5);
+      return parry ? 'parried' : 'blocked';
+    }
+    this.health = Math.max(0, this.health - damage);
+    const away = Math.hypot(this.x - fx, this.z - fz) || 1;
+    this.vx = ((this.x - fx) / away) * TUNING.hurt.knockback;
+    this.vz = ((this.z - fz) / away) * TUNING.hurt.knockback;
+    this.invuln = TUNING.hurt.invuln;
+    this.enter('hurt');
+    this.events.hurt();
+    if (this.health === 0) this.events.down();
+    return 'hurt';
+  }
+
+  revive(): void {
+    this.health = this.maxHealth;
+    this.vx = this.vz = 0;
+    this.enter('move');
+  }
+}
+
+export function approach(v: number, target: number, step: number): number {
+  return v < target ? Math.min(target, v + step) : Math.max(target, v - step);
+}

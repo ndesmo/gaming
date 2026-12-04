@@ -1,0 +1,71 @@
+# Decisions
+
+Each decision records who decided, when, why, and what would make us revisit it. Agents may
+*propose* entries (status `proposed`); only the owner makes them `accepted`. Creative canon is
+accepted here first, then written into the bibles.
+
+## D1. Technology: TypeScript, Three.js, Rapier, Vite, Playwright: accepted (brief, 2026-12-04)
+
+Browser-first; free to host on GitHub Pages; no paid infrastructure. Three.js for rendering
+(WebGL 2, broad support), Rapier (compat build) for physics and the character controller, Vite
+for builds, Vitest for unit tests, Playwright for playtests with real inputs in a real browser,
+zod for content validation. *Revisit if* Rapier's 1.5 MB WASM becomes the main load-time
+problem (a custom controller over simple colliders is the alternative), or WebGPU becomes
+the better default.
+
+## D2. Licences: code Apache-2.0, content CC BY 4.0: proposed (owner to confirm)
+
+Code (`src/`, `tools/`, `tests/`, configuration) under Apache-2.0, like Leaning, whose tools we
+adapt (see `NOTICE`). Original writing, design documents and original assets under CC BY 4.0
+(`LICENSE-CC-BY-4.0`). Third-party assets keep their own licences, recorded per file in
+`assets/registry.json`; anything that cannot be redistributed is not committed. **Owner action:**
+confirm, or choose otherwise before the first public release.
+
+## D3. Reuse Leaning's studio infrastructure, adapted: accepted (brief, 2026-12-04)
+
+Taken and adapted from Leaning (Apache-2.0): the supervisor and its roles, simulated boredom,
+the draw for dreams, claims by comment, lazy approval, the independent critic and its
+SHA-bound verdict marker, the merge policy (trial mode by default), bulk checks, and the
+journal/ledger discipline. Changed for a game: roles (director, maker, critic, playtester,
+dreamer), allowed paths, asset checks, quality gates, and evidence classes that separate what
+tests can verify from what only people can judge.
+
+## D4. Evidence classes and quality gates: accepted (brief, 2026-12-04)
+
+`verified / observed / agent-judgment / human`; gates in `quality/gates.json`. Agents never
+claim fun. Only the owner passes a gate.
+
+## D5. The owner's creative frame, round 2: accepted (owner, 2026-12-04)
+
+*Ocarina of Time* is the style, not the template. *Game of Thrones* and *Peter Pan* are strong
+ingredients. The game starts in a fort by the sea, with seafaring as well as land. A great story.
+Many dungeons, more than *Ocarina*, each giving an item and testing its use. The next thing is
+built only when the previous one is excellent. The feel of Feist's *Magician* (growing up in a
+coastal keep when war comes) is a touchstone; its content is not ours to use.
+
+## D6. Direction F, *the Becalmed*: proposed
+
+Recommended in [`design/directions.md`](design/directions.md) over G and H. **Owner action:**
+accept, amend or reject. Until accepted, the bibles hold it as *sketch*, not canon.
+
+## D7. The round-1 glade is kept as the engine proof: proposed
+
+It exercises every system the real game needs (movement, camera, combat, puzzle, dialogue,
+cutscene, saves) and its automated playthrough is the harness's regression suite. It is
+replaced as real pieces of the game are built, and its tests are then ported to them.
+
+## D8. One piece in production at a time, built to perfection: accepted (owner, 2026-12-04)
+
+The unit of work is a **piece**: whatever is dreamed up and chosen next (a dungeon, an area, a
+town, a sea crossing, a scene). Areas and dungeons are not coupled, and no sequence of pieces is
+planned (the strategy is free-composed). Each piece gets a gate when chosen, from the standards
+in `QUALITY.md`; the next piece is chosen only when its gate passes.
+
+## D9. Originality: genre conventions yes, signature devices no: accepted (owner, 2026-12-04)
+
+The owner asked for *Ocarina*'s style without its devices. Genre conventions are shared ground
+(third-person lock-on, dungeons with an item each, hearts, a hub). Signature devices are not:
+no time jump between ages, no renamed Zelda items, no musical-instrument warp songs, no fairy
+guide, no legendary sword in a pedestal. Every signature device the game uses is listed in
+[`design/PRIOR_ART.md`](design/PRIOR_ART.md) with its closest precedents and what makes ours
+different, and the critic checks it on every creative PR.

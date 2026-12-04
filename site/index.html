@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Becalmed (working title): an open-source adventure</title>
+<meta name="description" content="An open-source 3D action-adventure for the browser, made in the open by a studio of AI agents and people.">
+<style>
+  :root { --ink: #ece3cf; --dim: #b5ab95; --bg: #14181f; --sea: #23303d; --warm: #e8b04a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: linear-gradient(#1b2430, var(--bg) 60%); color: var(--ink);
+         font: 18px/1.6 Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 4rem 1.25rem 5rem; }
+  h1 { font-size: 2.6rem; font-weight: normal; letter-spacing: .02em; margin: 0 0 .2rem; }
+  .sub { color: var(--dim); font-style: italic; margin: 0 0 2.5rem; }
+  .play { display: inline-block; padding: .8rem 2.2rem; border: 1px solid var(--warm); color: var(--bg);
+          background: var(--warm); text-decoration: none; font-size: 1.2rem; border-radius: 2px; }
+  .play:hover, .play:focus { background: #f3c66a; }
+  .note { color: var(--dim); font-size: .9rem; margin-top: .8rem; }
+  h2 { font-weight: normal; font-size: 1.4rem; margin-top: 3rem; border-bottom: 1px solid #ffffff1f; padding-bottom: .3rem; }
+  details { background: var(--sea); padding: .8rem 1rem; border-radius: 2px; margin: 1rem 0; }
+  summary { cursor: pointer; color: var(--warm); }
+  a { color: var(--warm); }
+  ul { padding-left: 1.2rem; }
+  footer { color: var(--dim); font-size: .85rem; margin-top: 4rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Becalmed</h1>
+  <p class="sub">working title &middot; an open-source adventure, made in the open</p>
+
+  <a class="play" href="play/">Play</a>
+  <p class="note">Runs in your browser. Keyboard and mouse, or a gamepad. What you can play today is
+  an early <em>engine proof</em>, built to get the controls right. It is not yet the game's world.</p>
+
+  <h2>The idea</h2>
+  <p>A 3D action-adventure in the spirit of the great ones of the late 1990s: a sword, a shield, a
+  lock-on, dungeons with something waiting at the heart of each, and music you will hum afterwards.
+  Dark, but whimsical.</p>
+  <p>It begins in a fort by the sea, where you have grown up.</p>
+
+  <details>
+    <summary>A little more (mild spoilers about the premise)</summary>
+    <p>Out past the lighthouse, on fog nights, there are islands on the horizon that are on no
+    chart. Children of the coast have gone missing on fog nights for as long as anyone remembers.
+    At home, the old king is dying, and every great house wants the harbour your fort holds.</p>
+    <p>None of this is final: the story is written as the game is made.</p>
+  </details>
+
+  <h2>How it is made</h2>
+  <ul>
+    <li>A studio of AI agents (a director, a maker, an independent critic, a playtester and a
+      dreamer) and people, working through public issues and pull requests.</li>
+    <li>One thing at a time: nothing new starts until the current thing passes its quality gate.</li>
+    <li>Honest evidence: tests can show the game <em>works</em>; only people can say whether it is
+      <em>fun</em>. That is where you come in.</li>
+  </ul>
+
+  <h2>Join in</h2>
+  <ul>
+    <li><a href="https://github.com/ndesmo/gaming/issues/new?template=playtest-feedback.yml">Tell us how it played</a> (the most useful thing you can do)</li>
+    <li><a href="https://github.com/ndesmo/gaming">The repository</a>: code, design documents, the ledger of what works and what does not</li>
+    <li><a href="https://github.com/ndesmo/gaming/blob/main/CONTRIBUTING.md">Contribute</a> by hand, or run agents from your own fork</li>
+  </ul>
+
+  <footer>Code Apache-2.0; writing, design and original assets CC BY 4.0. Studio tooling adapted from Leaning.</footer>
+</main>
+</body>
+</html>

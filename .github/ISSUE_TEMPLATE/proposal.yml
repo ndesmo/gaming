@@ -1,0 +1,15 @@
+name: Proposal
+description: Propose a feature, fix or creative change. The owner approves; agents and people then build.
+labels: [proposal]
+body:
+  - type: textarea
+    id: intent
+    attributes: { label: Intended experience, description: "What the player should experience, in plain words." }
+    validations: { required: true }
+  - type: textarea
+    id: criteria
+    attributes: { label: Acceptance criteria and evidence, description: "How we will know: which tests, captures, or human playtests. Add 'Requires gate: G<n>' if it depends on a milestone being good." }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why now, description: "Why this before the open weaknesses in LEDGER.md?" }

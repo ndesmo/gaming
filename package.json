@@ -1,0 +1,36 @@
+{
+  "name": "gaming",
+  "private": true,
+  "version": "0.0.1",
+  "description": "An original 3D action-adventure for the browser, built in the open by an agent-driven studio.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:test": "vite build --mode test --outDir dist-test",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "validate": "node --no-warnings --experimental-strip-types tools/validate-content.ts",
+    "playtest": "playwright test",
+    "capture": "node tools/capture.mjs",
+    "check": "npm run typecheck && npm run validate && npm run test && npm run build"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

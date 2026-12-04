@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-test/
+test-results/
+playwright-report/
+.captures/
+.agent-logs/
+.claude/worktrees/
+.claude/settings.local.json
+__pycache__/
+*.pyc
+.DS_Store
+.vite/

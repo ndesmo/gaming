@@ -1,0 +1,44 @@
+{
+  "id": "counting-stone",
+  "branches": [
+    {
+      "id": "first-reading",
+      "when": {
+        "found-counting-stone": false
+      },
+      "sets": [
+        "found-counting-stone"
+      ],
+      "lines": [
+        {
+          "speaker": "narrator",
+          "text": "Behind the rocks, a flat stone, cut all over with names. Hundreds of them, small and neat, each with a little lantern scratched beside it."
+        },
+        {
+          "speaker": "narrator",
+          "text": "The oldest are worn almost smooth. The newest is so fresh there is still pale dust in the letters."
+        },
+        {
+          "speaker": "narrator",
+          "text": "Below it, someone has left a space the width of one more name."
+        },
+        {
+          "speaker": "narrator",
+          "text": "You sit with it a while. Something steadies in your chest. (Your heart grew stronger.)"
+        }
+      ]
+    },
+    {
+      "id": "again",
+      "when": {
+        "found-counting-stone": true
+      },
+      "lines": [
+        {
+          "speaker": "narrator",
+          "text": "The space is still there. You don't touch it."
+        }
+      ]
+    }
+  ]
+}
