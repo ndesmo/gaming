@@ -185,4 +185,22 @@ describe('hitstop', () => {
     b.update(1 / 60, target, () => false, noop);
     expect(b.stateTime).toBeGreaterThan(t0);
   });
+  it("holds the player's swing, keeps presses made during the hold, and lets no blow land", () => {
+    const noop2 = () => {};
+    const p = new Player({ swing: noop2, hitWindow: noop2, dodged: noop2, hurt: noop2, blocked: noop2, warded: noop2, down: noop2 });
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const frame = (pressed: Partial<typeof none> = {}) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none }, pressed: { ...none, ...pressed } });
+    p.update(1 / 60, frame({ attack: true }), 0, false);
+    p.update(1 / 60, frame(), 0, false);
+    expect(p.state).toBe('attack');
+    const t0 = p.stateTime;
+    p.update(1 / 60, frame({ dodge: true }), 0, true);
+    p.update(1 / 60, frame(), 0, true);
+    expect([p.state, p.stateTime]).toEqual(['attack', t0]);
+    expect(p.receiveHit(0, 1, 1)).toBe('ignored');
+    expect(p.health).toBe(4);
+    // Released: the swing resumes where it was, and the dodge pressed during the hold fires after the active window.
+    for (let i = 0; i < 30 && p.state === 'attack'; i++) p.update(1 / 60, frame(), 0, false);
+    expect(p.state).toBe('dodge');
+  });
 });

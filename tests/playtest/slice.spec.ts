@@ -131,8 +131,11 @@ test('hitstop holds the sword and the briar it struck, and nothing else', async 
   const held = s.enemies.filter((e: any) => struck.has(e.id));
   const free = s.enemies.filter((e: any) => !struck.has(e.id) && !['dead', 'idle'].includes(e.state));
   for (const e of held) expect(e.hitstop).toBeGreaterThan(0);
+  // The bystander half of the claim is only tested if a second briar is actually engaged.
+  expect(free.length, `no engaged bystander: ${JSON.stringify(s.enemies)}`).toBeGreaterThan(0);
   for (const e of free) expect(e.hitstop).toBe(0);
   const p0 = { ...s.player };
+  expect(p0.state).toBe('attack');
   let frozenTicks = 0;
   while (s.player.hitstop > 0) {
     const before = s;
@@ -146,12 +149,14 @@ test('hitstop holds the sword and the briar it struck, and nothing else', async 
       const was = before.enemies.find((x: any) => x.id === e.id), now = s.enemies.find((x: any) => x.id === e.id);
       expect(now.stateTime !== was.stateTime || now.state !== was.state, `bystander ${e.id} froze`).toBe(true);
     }
-    expect([s.player.x, s.player.z]).toEqual([p0.x, p0.z]);
+    // The swing itself holds: same state, same state time (which poses the arm).
+    expect([s.player.x, s.player.z, s.player.state, s.player.stateTime]).toEqual([p0.x, p0.z, p0.state, p0.stateTime]);
   }
   // Both sides hold for the same ticks and release together on the next one.
   expect(frozenTicks).toBe(Math.ceil(stop!.data.seconds * TICK_HZ));
   s = await step(page, 1);
   for (const e of held) expect(s.enemies.find((x: any) => x.id === e.id).stateTime).not.toBe(e.stateTime);
+  expect(s.player.stateTime).toBeGreaterThan(p0.stateTime);
 });
 
 test('the reduce shake and hit pauses option, set in the pause menu, shortens hitstop', async ({ page }) => {

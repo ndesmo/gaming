@@ -21,7 +21,10 @@ async function boot(): Promise<void> {
     });
     try {
       const saved = localStorage.getItem('kept-wood.options');
-      if (saved && !test) game.setOptions({ ...DEFAULT_OPTIONS, ...(JSON.parse(saved) as Partial<Options>) });
+      // With no saved choice, the system's reduced-motion setting picks the default for shake and hit pauses.
+      const reduceShake = !test && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      if (saved && !test) game.setOptions({ ...DEFAULT_OPTIONS, reduceShake, ...(JSON.parse(saved) as Partial<Options>) });
+      else if (reduceShake) game.setOptions({ ...DEFAULT_OPTIONS, reduceShake });
     } catch { /* ignore unreadable options */ }
     if (__TEST_HOOKS__) {
       const { installHooks } = await import('./dev/hooks');

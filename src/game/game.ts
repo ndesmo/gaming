@@ -254,6 +254,8 @@ export class Game {
     this.playTime += dt;
     const frozen = this.hitstop > 0;
     this.hitstop = Math.max(0, this.hitstop - dt);
+    // Set before the briars tick, so a briar mid-lunge cannot land a blow on a player who cannot react.
+    this.player.held = frozen;
 
     this.updateLock(input);
     const p = this.player;
@@ -721,7 +723,7 @@ export class Game {
     return {
       tick: this.loop.ticks,
       mode: this.mode,
-      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
+      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },
       lockTarget: this.lockTarget?.id ?? null,
       enemies: this.briars.map(({ b }) => ({ id: b.id, state: b.state, stateTime: round(b.stateTime), hitstop: round(b.hitstop), health: b.health, x: round(b.x), z: round(b.z) })),
