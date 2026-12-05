@@ -245,13 +245,16 @@ class PathsFromGit(unittest.TestCase):
         Path("playtests/notes.txt").write_bytes(b"temp 21\xb0C\n" * 50)
         changed = self.commit("changed")
         self.assertFalse(same(reviewed, changed))
-        # Only the non-UTF-8 byte changes (\xb0 to \xb1), every ASCII byte stays: a lossy decode
-        # ("replace" or "ignore") would read the two as the same change.
+        # Only the non-UTF-8 byte changes (\xb0 to \xb1), every ASCII byte stays: the whole
+        # comparison, end to end, still tells the two apart.
         Path("playtests/notes.txt").write_bytes(b"temp 21\xb1C\n" * 50)
         self.assertFalse(same(changed, self.commit("only the byte changed")))
-        # The line above holds even under a lossy decode, because --full-index puts both blob
-        # hashes in the diff. The decode itself must be lossless too: git() gives back every byte.
-        raw = b"temp 21\xb1C\n" * 50
+        # That holds even under a lossy decode, because --full-index puts both blob hashes in the
+        # diff. What guards the decode itself: git() gives back every byte, line endings included
+        # (text mode would fold \r\n and a lone \r into \n).
+        raw = b"temp 21\xb1C\r\n" * 25 + b"lone\rcr\n"
+        Path("playtests/notes.txt").write_bytes(raw)
+        self.commit("crlf")
         self.assertEqual(m.git("show", "HEAD:playtests/notes.txt").encode("utf-8", "surrogateescape"), raw)
 
     def test_binary_files_that_differ_are_told_apart_by_full_hashes(self):
@@ -307,7 +310,7 @@ class PathsFromGit(unittest.TestCase):
 
     def test_a_git_error_that_is_not_utf8_is_escaped_and_printable(self):
         # stderr can echo a file name that is not UTF-8; the error reaches main()'s print.
-        failed = subprocess.CompletedProcess([], 128, stdout="", stderr="bad path caf\udce9.txt")
+        failed = subprocess.CompletedProcess([], 128, stdout=b"", stderr=b"bad path caf\xe9.txt")
         p = pr(headRefOid="a" * 40, comments=[review(sha="a" * 40)])
         with mock.patch.object(m.subprocess, "run", return_value=failed):
             m.use_git_files(p, self.REF)
@@ -315,7 +318,7 @@ class PathsFromGit(unittest.TestCase):
         self.assertIn("caf\\xe9.txt", self.printed(*m.reasons_not(p, BOT, [])))
 
     def test_a_gh_error_that_is_not_utf8_is_escaped_and_printable(self):
-        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="no such caf\udce9")
+        failed = subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"no such caf\xe9")
         with mock.patch.object(m.subprocess, "run", return_value=failed):
             with self.assertRaises(RuntimeError) as e:
                 m.gh("pr", "view")

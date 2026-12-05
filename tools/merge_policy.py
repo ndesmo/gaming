@@ -184,14 +184,20 @@ def fix_issue(pr: dict, findings: list[str]) -> tuple[str, str]:
 
 
 def git(*args: str) -> str:
-    # surrogateescape: output can hold bytes that are not UTF-8 (a Latin-1 file, a file name).
-    # It is lossless, so two outputs compare equal only when their bytes are equal; text meant
+    # Read bytes and decode them here: text mode would also fold CRLF and a lone CR into LF. With
+    # surrogateescape, bytes that are not UTF-8 (a Latin-1 file, a file name) survive too, so the
+    # decode is lossless: two outputs compare equal only when their bytes are equal. Text meant
     # for people must pass through `printable` first.
-    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8",
-                       errors="surrogateescape")
+    r = subprocess.run(["git", *args], capture_output=True)
     if r.returncode:
-        raise RuntimeError(f"git {' '.join(args[:2])}: {printable(r.stderr.strip()[:200])}")
-    return r.stdout
+        err = decode(r.stderr).strip()[:200]
+        raise RuntimeError(f"git {' '.join(args[:2])}: {printable(err)}")
+    return decode(r.stdout)
+
+
+def decode(raw: bytes) -> str:
+    """Bytes from a subprocess as text, every byte kept (see `git`)."""
+    return raw.decode("utf-8", "surrogateescape")
 
 
 def printable(text: str) -> str:
@@ -279,11 +285,10 @@ def pause_reason() -> str | None:
 
 def gh(*args: str) -> str:
     # GitHub's JSON is UTF-8, but stderr can echo local bytes: decode as `git` does, escape errors.
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
-                       errors="surrogateescape")
+    r = subprocess.run(["gh", *args], capture_output=True)
     if r.returncode:
-        raise RuntimeError(f"gh {' '.join(args[:2])}: {printable(r.stderr.strip()[:300])}")
-    return r.stdout
+        raise RuntimeError(f"gh {' '.join(args[:2])}: {printable(decode(r.stderr).strip()[:300])}")
+    return decode(r.stdout)
 
 
 def settle_mergeable(pr: dict, tries: int = 4, wait: float = 5.0) -> None:
@@ -317,7 +322,7 @@ def bulk_problems(number: int) -> list[str]:
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
+    if hasattr(sys.stdout, "reconfigure"):     # a second guard: text is escaped before printing
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--reviewer", required=True, help="the critic identity's GitHub login")
