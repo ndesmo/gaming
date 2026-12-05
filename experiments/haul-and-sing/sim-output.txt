@@ -1,0 +1,16 @@
+verse ends (tension, cents below tonic): 0.250 / -1200, 0.445 / -700, 0.561 / -500, 1.000 / 0
+tight (sd 30 ms)         median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+typical (sd 70 ms)       median   66 s  (23 bars)  slips/run 0.3  verse bars 6,11,13,22
+sloppy (sd 140 ms)       median  100 s  (35 bars)  slips/run 7.2  verse bars 11,16,20,35
+very loose (sd 250 ms)   median  220 s  (77 bars)  slips/run 38.4  verse bars 22,35,40,82
+masher (every 150 ms)    median  571 s  (200 bars)  slips/run 3610.0  verse bars 
+masher (every 400 ms)    median  571 s  (200 bars)  slips/run 1258.0  verse bars 
+idle                     median  411 s  (144 bars)  slips/run 0.0  verse bars 36,65,81,144
+-- assist on --
+tight (sd 30 ms)         median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+typical (sd 70 ms)       median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+sloppy (sd 140 ms)       median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+very loose (sd 250 ms)   median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+masher (every 150 ms)    median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+masher (every 400 ms)    median   60 s  (21 bars)  slips/run 0.0  verse bars 6,10,12,21
+idle                     median  411 s  (144 bars)  slips/run 0.0  verse bars 36,65,81,144
