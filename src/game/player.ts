@@ -106,10 +106,10 @@ export class Player {
     if (frozen) return { dx: 0, dy: 0, dz: 0 };
     this.stateTime += dt;
 
-    // Camera-relative intent.
+    // Camera-relative intent. The camera looks along (sin, cos), so screen-right is (-cos, sin).
     const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
-    const ix = input.move.x * cos + input.move.y * sin;
-    const iz = -input.move.x * sin + input.move.y * cos;
+    const ix = -input.move.x * cos + input.move.y * sin;
+    const iz = input.move.x * sin + input.move.y * cos;
     const intent = Math.hypot(ix, iz);
 
     let targetVx = 0, targetVz = 0;
@@ -127,7 +127,7 @@ export class Player {
           this.events.swing(0);
         } else if (this.buffered?.action === 'dodge') {
           this.buffered = null;
-          this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: -this.facing.x, z: -this.facing.z };
+          this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: this.facing.x, z: this.facing.z };
           if (this.lockTargetYaw === null && intent > 0.1) this.yaw = Math.atan2(ix, iz);
           this.enter('dodge');
           this.events.dodged();
@@ -151,7 +151,7 @@ export class Player {
           this.events.swing(this.combo);
         } else if (t >= a.windup + a.active && this.buffered?.action === 'dodge') {
           this.buffered = null;
-          this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: -this.facing.x, z: -this.facing.z };
+          this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: this.facing.x, z: this.facing.z };
           this.enter('dodge');
           this.events.dodged();
         } else if (t >= total) {

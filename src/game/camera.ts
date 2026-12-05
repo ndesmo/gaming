@@ -36,7 +36,8 @@ export class ThirdPersonCamera {
   /** Per tick: apply player look input and auto-recentering. */
   tick(dt: number, lookYaw: number, lookPitch: number, playerYaw: number, playerSpeed: number, lockYaw: number | null): void {
     if (lookYaw !== 0 || lookPitch !== 0) this.idleLook = 0; else this.idleLook += dt;
-    this.yaw += lookYaw;
+    // Positive look turns right. Yaw grows toward screen-left (the camera looks along (sin, cos)).
+    this.yaw -= lookYaw;
     this.pitch = THREE.MathUtils.clamp(this.pitch + lookPitch, CAMERA.minPitch, CAMERA.maxPitch);
     const behind = lockYaw ?? (this.idleLook > CAMERA.recenterDelay && playerSpeed > 1 ? playerYaw : null);
     if (behind !== null) {
