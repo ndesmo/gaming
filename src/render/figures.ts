@@ -33,15 +33,16 @@ export interface ChildLook {
   tunic: number; tunicDark: number; hair: number; skin: number; coatLength: number; sword: boolean;
   /** A deep hood in place of hair (drawn in tunicDark). */
   hood?: boolean;
-  /** Head size relative to a child's: under 1 gives adult proportions (about six heads tall). */
+  /** Head size relative to a child's (default 1; the art direction keeps heads large). */
   headScale?: number;
   /** A ring of keys at the belt. */
   keys?: boolean;
 }
 
 export const PLAYER_LOOK: ChildLook = { tunic: PALETTE.tunic, tunicDark: PALETTE.tunicDark, hair: PALETTE.hair, skin: PALETTE.skin, coatLength: 0.42, sword: true };
-// The keeper: a grown, hooded post-keeper in a long undyed coat, not a child, nothing in hand.
-export const KEEPER_LOOK: ChildLook = { tunic: PALETTE.keeperCoat, tunicDark: PALETTE.keeperHood, hair: PALETTE.keeperHood, skin: 0xc79671, coatLength: 1.0, sword: false, hood: true, headScale: 0.74, keys: true };
+// The keeper: a grown, hooded post-keeper in a long undyed coat, not a child, nothing in hand. It
+// reads as grown through height (KEEPER_SCALE), not a smaller head: heads stay large, like toys.
+export const KEEPER_LOOK: ChildLook = { tunic: PALETTE.keeperCoat, tunicDark: PALETTE.keeperHood, hair: PALETTE.keeperHood, skin: 0xc79671, coatLength: 1.0, sword: false, hood: true, keys: true };
 /** The keeper is drawn at adult height. */
 export const KEEPER_SCALE = 1.45;
 
@@ -75,17 +76,13 @@ export function makeChild(look: ChildLook): ChildRig {
   head.add(part(new THREE.IcosahedronGeometry(0.21, 1), skin, 0, 0.1, 0));
   if (look.hood) {
     // A hood, not hair and not a hat: a rounded cowl that wraps the head and falls below the chin,
-    // open only at the face (+z is the front), with its tail (a liripipe) hanging down the back,
-    // below the crown. A capelet covers the shoulders (below).
+    // open only at the face (+z is the front). A capelet below the chin covers the shoulders.
     const gap = 1.0;                             // half-width of the face opening, radians
     const cowl = part(new THREE.SphereGeometry(0.28, 12, 8, Math.PI / 2 + gap, Math.PI * 2 - 2 * gap, 0, Math.PI * 0.78), hair, 0, 0.11, -0.01);
     cowl.material = (cowl.material as THREE.MeshStandardMaterial).clone();
     (cowl.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;   // the inside shows at the face
     materials.push(cowl.material as THREE.MeshStandardMaterial);
     head.add(cowl);
-    const tail = part(new THREE.ConeGeometry(0.11, 0.5, 6), hair, 0, 0.0, -0.31);
-    tail.rotation.x = Math.PI + 0.45;            // apex down and a little out from the back
-    head.add(tail);
   } else {
     const cap = part(new THREE.SphereGeometry(0.225, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.13, -0.02);
     cap.rotation.x = -0.25;
@@ -119,8 +116,9 @@ export function makeChild(look: ChildLook): ChildRig {
     armR.add(sword);
   }
   if (look.hood) {
-    // The hood's capelet: drapes from the neck over the shoulders and upper arms.
-    body.add(part(new THREE.CylinderGeometry(0.26, 0.47, 0.42, 8), hair, 0, 1.0, 0));
+    // The hood's capelet: from the neck (below the chin) over the shoulders and upper arms. Open at
+    // the top, so nothing cuts through the head.
+    body.add(part(new THREE.CylinderGeometry(0.2, 0.46, 0.34, 8, 1, true), hair, 0, 0.9, 0));
   }
   if (look.keys) {
     // Worn on the hip, where the approach path sees it, in warm brass so it reads against the coat.
