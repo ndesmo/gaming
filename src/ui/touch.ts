@@ -7,6 +7,8 @@
  *   thumb if it slides past the rim.
  * - Right half of the view: drag to turn the camera.
  * - Buttons for the right thumb: strike, guard (held), roll; pause in the corner.
+ * - An action button above Guard, there only while something is in reach, labelled with what it
+ *   does ("Talk to …", "Take the lantern"): the same `interact` the E key sends (issue #93).
  * - A short touch on the view that does not move is a tap (advances dialogue). On the title any
  *   touch that lifts (not one the browser cancels) wakes the game: a resting or drifting thumb
  *   must not be ignored at the very first moment.
@@ -62,6 +64,9 @@ export class TouchControls {
   private knob: HTMLElement;
   private fingers = new Map<number, Finger>();
   private origin: Pt = { x: 0, y: 0 };
+  private act: HTMLButtonElement;
+  private actLabel: string | null = null;
+  private actReady = true;
 
   /**
    * `onGesture` runs synchronously inside the lift and button-press handlers: WebKit on iOS starts
@@ -81,6 +86,7 @@ export class TouchControls {
     this.base.appendChild(this.knob);
     this.root.appendChild(this.base);
     for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
+    this.act = this.button('interact', '', 'act');
 
     if (window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) this.show(true);
     // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
@@ -112,7 +118,23 @@ export class TouchControls {
     document.body.classList.toggle('touch', on);
   }
 
-  private button(action: Action, label: string, cls: string): void {
+  /**
+   * What the action button says, or null to hide it; `ready` false dims it while the player is
+   * busy (a press then does nothing: the game gates `interact` the same way). Called every frame;
+   * touches the DOM only when something changes.
+   */
+  setAction(label: string | null, ready = true): void {
+    if (ready !== this.actReady) {
+      this.actReady = ready;
+      this.act.classList.toggle('busy', !ready);
+    }
+    if (label === this.actLabel) return;
+    this.actLabel = label;
+    this.act.textContent = label ?? '';
+    this.act.classList.toggle('on', !!label);
+  }
+
+  private button(action: Action, label: string, cls: string): HTMLButtonElement {
     const b = document.createElement('button');
     b.className = `tbtn ${cls}`;
     b.type = 'button';
@@ -132,6 +154,7 @@ export class TouchControls {
     b.addEventListener('lostpointercapture', release);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     this.root.appendChild(b);
+    return b;
   }
 
   private down = (e: PointerEvent): void => {
