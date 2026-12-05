@@ -184,7 +184,10 @@ def fix_issue(pr: dict, findings: list[str]) -> tuple[str, str]:
 
 
 def git(*args: str) -> str:
-    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+    # surrogateescape: a diff can hold bytes that are not UTF-8 (a binary or Latin-1 file).
+    # Kept as-is, two diffs still compare equal only when their bytes are equal.
+    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8",
+                       errors="surrogateescape")
     if r.returncode:
         raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:200]}")
     return r.stdout

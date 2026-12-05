@@ -233,6 +233,17 @@ class PathsFromGit(unittest.TestCase):
     def paths(self, sha):
         return sorted(f["path"] for f in m.changed_files(self.REF, sha))
 
+    def test_a_change_with_bytes_that_are_not_utf8_still_compares(self):
+        Path("playtests").mkdir()
+        Path("playtests/shot.bin").write_bytes(b"temp 20\xb0C\n" * 50)   # Latin-1 degree sign
+        reviewed = self.head()
+        self.sh("commit", "-q", "--allow-empty", "-m", "rebased, nothing changed")
+        moved = self.sh("rev-parse", "HEAD")
+        same = m.make_same_change()
+        self.assertTrue(same(reviewed, moved))
+        Path("playtests/shot.bin").write_bytes(b"temp 21\xb0C\n" * 50)
+        self.assertFalse(same(reviewed, self.commit("changed")))
+
     def test_a_rename_out_of_a_protected_folder_shows_the_old_path(self):
         Path("experiments").mkdir()
         self.sh("mv", ".claude/settings.json", "experiments/settings.json")
