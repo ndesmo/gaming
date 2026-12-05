@@ -59,7 +59,9 @@ Merging groundwork is not finishing a feature. Only the owner moves something to
   anything else.
 - Never push to `main`, force-push, merge, approve your own work, or edit `.claude/settings.json`
   or `.github/workflows/`. Changes to `.claude/`, `tools/`, `.github/`, `design/`, `quality/`,
-  `staffing/`, `assets/` and the root documents always wait for the owner.
+  `staffing/`, `assets/` and the root documents always wait for the owner. The one exception is
+  the owner's own interactive session: there Claude may merge a PR the owner names, after the
+  owner confirms the prompt (D13). Unattended, `gh pr merge` is denied.
 - Before pushing: `npm run check` (typecheck, content validation, unit tests, build). Before a PR
   that changes play: the relevant playtests (`npx playwright test -g <name>`).
 - PR body: `Closes #n` or `Part of #n`; what changed; the evidence, labelled; what is still weak;
