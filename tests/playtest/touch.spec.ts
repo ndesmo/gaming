@@ -344,6 +344,7 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   expect(await hintShown(), 'portrait: hint').toBe(true);
   await expect(page.getByRole('status')).toHaveText(/Turn your phone/);
   expect(s.mode, 'paused while upright').toBe('paused');
+  expect(s.hushed, 'sound fades while upright').toBe(true);
   await page.screenshot({ path: test.info().outputPath('touch-portrait-hint.png') });
 
   // Back on its side: the hint goes, the pause menu waits, Resume plays on.
@@ -351,6 +352,7 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   s = await step(page, 2);
   expect(await hintShown()).toBe(false);
   expect(s.mode).toBe('paused');
+  expect(s.hushed, 'sound back on its side').toBe(false);
   await page.screenshot({ path: test.info().outputPath('touch-menu-landscape.png') });
   await page.getByRole('button', { name: 'Resume' }).scrollIntoViewIfNeeded();
   const resume = (await page.getByRole('button', { name: 'Resume' }).boundingBox())!;
@@ -366,8 +368,9 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   await page.setViewportSize({ width: 844, height: 390 });
 
   // A notch on the left, a home bar below and (to exercise the top terms) an inset above: every
-  // HUD edge element keeps clear of the insets.
-  const inset = { top: 14, left: 47, right: 47, bottom: 21 };
+  // HUD edge element keeps clear of the insets. Each inset is larger than every base offset on its
+  // side (shield 20/24, Strike 26/28, Guard 20, pause 16/16), so each check fails without it.
+  const inset = { top: 30, left: 47, right: 47, bottom: 34 };
   await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: inset } as never);
   const vw = 844, vh = 390;
   const clear = (b: { x: number; y: number; width: number; height: number }, what: string) => {
@@ -376,9 +379,24 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
     expect(b.x + b.width, `${what} clear of the right inset`).toBeLessThanOrEqual(vw - inset.right);
     expect(b.y + b.height, `${what} clear of the home bar`).toBeLessThanOrEqual(vh - inset.bottom);
   };
+  // The headless canvas renders black for a while after a resize: it needs real time, not steps
+  // (black after 60 steps alone; mean luminance about 90 after a 300 ms wait). Evidence frame only.
+  await step(page, 60);
+  await page.waitForTimeout(300);
   await step(page, 2);
-  for (const sel of ['.shield', '.tbtn.strike', '.tbtn.guard', '.tbtn.roll', '.tbtn.pause']) clear((await page.locator(sel).boundingBox())!, sel);
+  const hud = ['.shield', '.tbtn.strike', '.tbtn.guard', '.tbtn.roll', '.tbtn.pause'];
+  for (const sel of hud) clear((await page.locator(sel).boundingBox())!, sel);
   await page.screenshot({ path: test.info().outputPath('touch-hud-safe-areas.png') });
+  // At the largest text too, and the pause menu at that size.
+  await page.evaluate(() => (document.querySelector('.hud') as HTMLElement).style.setProperty('--text-scale', '1.6'));
+  await step(page, 2);
+  for (const sel of hud) clear((await page.locator(sel).boundingBox())!, `${sel} at 1.6`);
+  await page.locator('.tbtn.pause').tap();
+  expect((await step(page, 2)).mode).toBe('paused');
+  clear((await page.locator('.menu').boundingBox())!, 'pause menu at 1.6');
+  await page.getByRole('button', { name: 'Resume' }).tap();
+  expect((await step(page, 2)).mode).toBe('play');
+  await page.evaluate(() => (document.querySelector('.hud') as HTMLElement).style.setProperty('--text-scale', '1'));
 
   // The action button and the dialogue box too, beside the keeper.
   await checkpoint(page, { at: [-20.8, 32.4] });
@@ -390,19 +408,22 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   const ab = (await act.boundingBox())!;
   clear(ab, 'action button');
   await page.touchscreen.tap(ab.x + ab.width / 2, ab.y + ab.height / 2);
-  s = await step(page, 30);
+  s = await step(page, 2);
   expect(s.mode).toBe('dialogue');
-  clear((await page.locator('.dialogue').boundingBox())!, 'dialogue');
 
-  // Turned upright mid-conversation: held on the same line, not paused; on its side it goes on.
-  const line = s.dialogue.index;
+  // Turned upright mid-line: the text stops revealing, not paused; on its side it goes on.
+  const line = s.dialogue.index, shown = s.dialogue.revealed;
+  expect(shown, 'the line is still being revealed').toBeLessThan(s.dialogue.text.length);
   await page.setViewportSize({ width: 390, height: 844 });
   s = await step(page, 60);
   expect(s.mode, 'conversation held upright').toBe('dialogue');
   expect(s.dialogue.index).toBe(line);
+  expect(s.dialogue.revealed, 'the text reveal is held').toBe(shown);
   await page.setViewportSize({ width: 844, height: 390 });
-  s = await step(page, 2);
+  s = await step(page, 30);
   expect(s.mode, 'the conversation goes on, no menu').toBe('dialogue');
+  expect(s.dialogue.revealed, 'the text reveals again').toBeGreaterThan(shown);
+  clear((await page.locator('.dialogue').boundingBox())!, 'dialogue');
 });
 
 test('held upright during the ending: the cutscene waits under the hint and plays on when turned back', async ({ page }) => {
@@ -414,16 +435,27 @@ test('held upright during the ending: the cutscene waits under the hint and play
   let s = await step(page, 30);
   expect(s.mode).toBe('cutscene');
 
-  // 25 s upright: longer than the whole ending. It must still be there, waiting.
+  // 25 s upright: longer than the whole ending. It must still be there, waiting, and quiet.
   await page.setViewportSize({ width: 390, height: 844 });
   s = await step(page, 1500);
   expect(s.mode, 'the ending held while upright').toBe('cutscene');
   expect(s.flags).not.toContain('slice-complete');
+  expect(s.hushed, 'sound fades under the hint').toBe(true);
 
-  // On its side again: the ending plays out from where it stopped, to the end screen.
+  // On its side again: the ending plays out from where it stopped, to the end screen. Its
+  // subtitles keep clear of a notch and a home bar.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: 30, left: 47, right: 47, bottom: 34 } } as never);
   await page.setViewportSize({ width: 844, height: 390 });
   s = await step(page, 60);
   expect(s.mode, 'playing on, not skipped').toBe('cutscene');
+  expect(s.hushed).toBe(false);
+  const sub = page.locator('.subtitle.show');
+  for (let i = 0; i < 40 && !(await sub.count()); i++) await step(page, 30);
+  const b = (await sub.boundingBox())!;
+  expect(b.x, 'subtitle clear of the notch').toBeGreaterThanOrEqual(47);
+  expect(b.x + b.width, 'subtitle clear of the right inset').toBeLessThanOrEqual(844 - 47);
+  expect(b.y + b.height, 'subtitle clear of the home bar').toBeLessThanOrEqual(390 - 34);
   s = await step(page, 1500);
   expect(s.mode).toBe('ended');
   expect(errors).toEqual([]);

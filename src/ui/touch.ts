@@ -61,7 +61,8 @@ const BUTTONS: { action: Action; label: string; cls: string }[] = [
 
 interface Finger { id: number; start: Pt; t0: number; moved: boolean; last: Pt; role: 'stick' | 'look' }
 
-/** A phone, not a tablet, held upright: kept in step with the `.turn-hint` media query in style.css. */
+/** A phone, not a tablet, held upright. The only definition: the hint's CSS keys on `body.upright`,
+ *  which `syncUpright` sets from this query, so the hint and the hold cannot disagree. */
 const UPRIGHT = '(orientation: portrait) and (max-width: 600px)';
 
 export class TouchControls {
@@ -74,6 +75,9 @@ export class TouchControls {
   private actLabel: string | null = null;
   private actReady = true;
   private upright: MediaQueryList | null;
+  private hint: HTMLElement;
+  private wasUpright = false;
+  private announce = 0;
 
   /**
    * `onGesture` runs synchronously inside the lift and button-press handlers: WebKit on iOS starts
@@ -94,12 +98,12 @@ export class TouchControls {
     this.root.appendChild(this.base);
     for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
     this.act = this.button('interact', '', 'act');
-    const hint = document.createElement('div');
-    hint.className = 'turn-hint';
-    hint.setAttribute('role', 'status');
-    hint.textContent = 'Turn your phone on its side to play';
-    parent.appendChild(hint);
+    this.hint = document.createElement('div');
+    this.hint.className = 'turn-hint';
+    this.hint.setAttribute('role', 'status');
+    parent.appendChild(this.hint);
     this.upright = window.matchMedia?.(UPRIGHT) ?? null;
+    this.upright?.addEventListener?.('change', () => this.syncUpright());
 
     if (window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) this.show(true);
     // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
@@ -130,11 +134,26 @@ export class TouchControls {
   /** A phone held upright while the touch layout is on: the hint shows, play pauses, and a
    *  cutscene or conversation is held where it is. A tablet upright has room to play. */
   isUpright(): boolean {
-    return !!this.upright?.matches && document.body.classList.contains('touch');
+    return this.syncUpright();
+  }
+
+  /** Set `body.upright` (which shows the hint) from the one query. A live region announces a
+   *  change of text, not of visibility: the text is written a beat after the hint appears. */
+  private syncUpright(): boolean {
+    const on = !!this.upright?.matches && document.body.classList.contains('touch');
+    if (on !== this.wasUpright) {
+      this.wasUpright = on;
+      document.body.classList.toggle('upright', on);
+      clearTimeout(this.announce);
+      this.hint.textContent = '';
+      if (on) this.announce = window.setTimeout(() => { this.hint.textContent = 'Turn your phone on its side to play'; }, 50);
+    }
+    return on;
   }
 
   private show(on: boolean): void {
     document.body.classList.toggle('touch', on);
+    this.syncUpright();
   }
 
   /**

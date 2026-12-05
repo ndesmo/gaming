@@ -60,7 +60,7 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .reticle.show { opacity: 1; }
 .reticle::before { content: ""; position: absolute; left: -9px; top: -18px; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 12px solid var(--amber); filter: drop-shadow(0 0 3px #000); animation: bob 0.8s ease-in-out infinite; }
 
-.menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw); max-height: calc(100% - 2em - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; box-sizing: border-box; padding: 1.6em 2em; background: rgba(14, 13, 18, 0.92); border: 1px solid var(--edge); border-radius: 4px; display: none; pointer-events: auto; }
+.menu { position: absolute; top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2); left: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw); max-height: calc(100% - 2em - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; box-sizing: border-box; padding: 1.6em 2em; background: rgba(14, 13, 18, 0.92); border: 1px solid var(--edge); border-radius: 4px; display: none; pointer-events: auto; }
 .menu.show { display: block; }
 .menu h2 { margin: 0 0 0.8em; font-weight: normal; letter-spacing: 0.2em; font-variant: small-caps; color: var(--amber); }
 .menu .row { display: flex; justify-content: space-between; align-items: center; margin: 0.55em 0; gap: 1em; }
@@ -102,14 +102,14 @@ body.touch .prompt { display: none; }
 /* The key list means nothing to a thumb, and on a phone on its side it pushes Resume off the screen. */
 body.touch .menu .controls { display: none; }
 /* A phone held upright (issue #94): too narrow to play; ask for landscape over everything.
-   Kept in step with UPRIGHT in touch.ts. A tablet upright (wider than 600px) plays. */
+   body.upright is set by touch.ts from its UPRIGHT query, the one definition. A tablet upright plays. */
 .turn-hint { display: none; position: absolute; inset: 0; z-index: 10; place-items: center; padding: 2em calc(2em + env(safe-area-inset-right)) calc(2em + env(safe-area-inset-bottom)) calc(2em + env(safe-area-inset-left));
   text-align: center; font-size: calc(20px * var(--text-scale)); letter-spacing: 0.06em; color: var(--ink); background: #0e0d12; text-wrap: balance; pointer-events: auto; }
 .turn-hint::before { content: ""; display: block; width: 34px; height: 58px; margin: 0 auto 1.2em; border: 2px solid var(--rim); border-top-width: 5px; border-radius: 7px; transform: rotate(-90deg); animation: turn-phone 2.4s ease-in-out infinite; }
 /* Upright, a pause, a quarter turn onto its side, a rest: the thick edge is the top of the phone. */
 @keyframes turn-phone { 0%, 20% { transform: rotate(0deg); } 55%, 100% { transform: rotate(-90deg); } }
 @media (prefers-reduced-motion: reduce) { .turn-hint::before { animation: none; } }
-@media (orientation: portrait) and (max-width: 600px) { body.touch .turn-hint { display: grid; align-content: center; } }
+body.touch.upright .turn-hint { display: grid; align-content: center; }
 body.touch .hud[data-mode="title"] .card::after { content: "tap to wake"; }
 
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }
