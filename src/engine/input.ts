@@ -44,8 +44,6 @@ const PAD_LOOK_SPEED = 3.0;
 const PAD_DEADZONE = 0.18;
 /** Camera turn per CSS pixel of a touch drag, radians. */
 const TOUCH_LOOK = 0.007;
-/** Mouse events this soon after a touch are the browser's compatibility events for that touch. */
-const TOUCH_MOUSE_GRACE_MS = 800;
 
 function emptyActions(): Record<Action, boolean> {
   return Object.fromEntries(ACTIONS.map((a) => [a, false])) as Record<Action, boolean>;
@@ -55,8 +53,6 @@ export class Input {
   private down = new Set<string>();
   private mouseDown = new Set<number>();
   private mouseDelta = { x: 0, y: 0 };
-  /** When the last non-mouse pointer went down (event time, ms). */
-  private lastTouch = -Infinity;
   private prevHeld = emptyActions();
   /** Presses that began and ended between two samples still count once. */
   private latched = emptyActions();
@@ -75,9 +71,8 @@ export class Input {
     window.addEventListener('blur', () => this.down.clear());
     // Mouse events, not pointer events: pointerdown/pointerup fire only for the first button down
     // and the last one up, so a second button (attack while guarding) would be missed and stick.
-    // A finger is the touch controls' business: it must neither swing the sword nor ask for
-    // pointer lock, so mouse events that a touch generates (shortly after it) are ignored.
-    window.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') this.lastTouch = e.timeStamp; }, true);
+    // A finger never reaches onMouseDown: the touch controls cancel every non-mouse pointerdown
+    // (src/ui/touch.ts), which stops the browser making compatibility mouse events for it.
     target.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', (e) => this.mouseDown.delete(e.button));
     window.addEventListener('mousemove', this.onMouseMove);
@@ -94,7 +89,6 @@ export class Input {
   private onKeyUp = (e: KeyboardEvent) => this.down.delete(e.code);
 
   private onMouseDown = (e: MouseEvent) => {
-    if (e.timeStamp - this.lastTouch < TOUCH_MOUSE_GRACE_MS) return;
     this.mouseDown.add(e.button);
     const a = this.bindings.mouseButtons[e.button];
     if (a) this.latched[a] = true;

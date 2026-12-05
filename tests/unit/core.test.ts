@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Rng } from '../../src/engine/rng';
@@ -245,12 +245,10 @@ describe('touch stick', () => {
 
 describe('input folds touch into the per-tick frame', () => {
   // Input listens on window and its target; in node both are inert stand-ins.
-  const g = globalThis as unknown as { window?: unknown };
   const inert = { addEventListener() {} };
-  const make = () => {
-    if (!g.window) g.window = inert;
-    return new Input(inert as unknown as HTMLElement);
-  };
+  vi.stubGlobal('window', inert);
+  afterAll(() => vi.unstubAllGlobals());
+  const make = () => new Input(inert as unknown as HTMLElement);
   const dt = 1 / 60;
 
   it('a touch button pressed and released between two ticks still counts once', () => {

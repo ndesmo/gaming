@@ -8,7 +8,7 @@ import { checkpoint, events, open, state, step } from './harness';
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
 
 type P = { x: number; y: number; id?: number };
-const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', pts: P[]) =>
+const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', pts: P[]) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i })) });
 
 async function centre(page: Page, sel: string): Promise<P> {
@@ -20,6 +20,12 @@ async function centre(page: Page, sel: string): Promise<P> {
 test('a phone player can wake, move, turn, strike, guard, roll and pause by touch', async ({ page }) => {
   const errors = await open(page);
   const cdp = await page.context().newCDPSession(page);
+  // Fingers must never reach the mouse path (Input.onMouseDown: sword swing, pointer lock).
+  await page.evaluate(() => {
+    const w = window as unknown as { mouseDowns: number };
+    w.mouseDowns = 0;
+    document.getElementById('game')!.addEventListener('mousedown', () => { w.mouseDowns++; });
+  });
 
   // No touch yet: no touch layout.
   expect(await page.evaluate(() => document.body.classList.contains('touch'))).toBe(false);
@@ -127,5 +133,16 @@ test('a phone player can wake, move, turn, strike, guard, roll and pause by touc
   await page.mouse.move(300, 150);
   await page.mouse.move(340, 170);
   expect(await page.evaluate(() => document.body.classList.contains('touch')), 'mouse use hides the touch layout').toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { mouseDowns: number }).mouseDowns), 'no touch made a mousedown').toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a touch the browser cancels is not a tap', async ({ page }) => {
+  const errors = await open(page);
+  const cdp = await page.context().newCDPSession(page);
+  await touch(cdp, 'touchStart', [{ x: 600, y: 200 }]);
+  await touch(cdp, 'touchCancel', []);
+  const s = await step(page, 5);
+  expect(s.mode, 'the title stays up').toBe('title');
   expect(errors).toEqual([]);
 });
