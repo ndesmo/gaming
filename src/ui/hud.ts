@@ -107,6 +107,7 @@ export class Hud {
     if (this.toastUntil && now > this.toastUntil) { this.toast.classList.remove('show'); this.toastUntil = 0; }
   }
 
+  /** Each change builds on the last, so changing two options in one visit keeps both. */
   showMenu(options: Options, onChange: (o: Options) => void, onResume: () => void, onRestart: () => void): void {
     this.menu.innerHTML = '';
     this.menu.classList.add('show');
@@ -119,20 +120,20 @@ export class Hud {
     const check = (key: 'invertY' | 'lockToggle' | 'reduceShake') => {
       const i = document.createElement('input');
       i.type = 'checkbox'; i.checked = options[key];
-      i.onchange = () => onChange({ ...options, [key]: i.checked });
+      i.onchange = () => onChange(options = { ...options, [key]: i.checked });
       return i;
     };
     const range = (key: 'volume' | 'textScale', min: number, max: number) => {
       const i = document.createElement('input');
       i.type = 'range'; i.min = String(min); i.max = String(max); i.step = '0.05'; i.value = String(options[key]);
-      i.oninput = () => onChange({ ...options, [key]: Number(i.value) });
+      i.oninput = () => onChange(options = { ...options, [key]: Number(i.value) });
       return i;
     };
     row('Volume', range('volume', 0, 1));
     row('Text size', range('textScale', 0.8, 1.6));
     row('Invert camera vertically', check('invertY'));
     row('Target lock toggles (off: hold)', check('lockToggle'));
-    row('Reduce camera shake', check('reduceShake'));
+    row('Reduce camera shake and hit pauses', check('reduceShake'));
     const controls = el('div', 'controls', this.menu);
     controls.innerHTML = '<b>WASD</b> move · <b>mouse / arrows</b> camera · <b>J / click</b> attack · <b>Space</b> dodge · <b>Shift / right-click</b> guard (tap just before a hit to parry) · <b>Q</b> target · <b>E</b> interact · <b>Esc</b> pause';
     const b = el('button', '', this.menu) as HTMLButtonElement;
