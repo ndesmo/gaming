@@ -7,6 +7,7 @@ import type { RegionDef } from '../content/schema';
 import { Rng } from '../engine/rng';
 import type { Physics } from '../engine/physics';
 import { PALETTE } from '../render/palette';
+import { foliageMaterial, withTipGradient } from '../render/foliage';
 import { groundColorField, groundMaterial } from './ground';
 import { makeTerrain, placeTrees, type Terrain } from './terrain';
 
@@ -68,11 +69,11 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
   // ---------- trees ----------
   const trees = placeTrees(def, terrain);
   const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.2, 6).translate(0, 1.6, 0);
-  const coniferGeo = mergeCones();
-  const broadGeo = new THREE.IcosahedronGeometry(2.1, 0).scale(1, 0.85, 1).translate(0, 4.6, 0);
+  const coniferGeo = withTipGradient(mergeCones());
+  const broadGeo = withTipGradient(new THREE.IcosahedronGeometry(2.1, 0).scale(1, 0.85, 1).translate(0, 4.6, 0));
   const trunks = new THREE.InstancedMesh(trunkGeo, std(PALETTE.bark), trees.length);
-  const conifers = new THREE.InstancedMesh(coniferGeo, std(0xffffff), trees.length);
-  const broads = new THREE.InstancedMesh(broadGeo, std(0xffffff), trees.length);
+  const conifers = new THREE.InstancedMesh(coniferGeo, foliageMaterial(0xffffff), trees.length);
+  const broads = new THREE.InstancedMesh(broadGeo, foliageMaterial(0xffffff), trees.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   let nc = 0, nb = 0;
   const leafColors = [PALETTE.needle, PALETTE.leafDeep, PALETTE.leaf];
@@ -82,7 +83,11 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
     s.setScalar(t.scale);
     m4.compose(p.set(t.x, y, t.z), q, s);
     trunks.setMatrixAt(i, m4);
-    const c = new THREE.Color(leafColors[t.variant]).offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.05, 0.05), rng.range(-0.04, 0.04));
+    // Hue/saturation jitter in HSL, brightness jitter as a ratio: three.js does HSL in linear space,
+    // where needle/leafDeep lightness is ~0.04, so an additive lightness jitter clamped some crowns
+    // to black. Same three draws in the same order, so the rest of the layout is unchanged.
+    const c = new THREE.Color(leafColors[t.variant]).offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.05, 0.05), 0);
+    c.multiplyScalar(1 + rng.range(-0.04, 0.04) * 3);
     if (t.variant === 0) { conifers.setMatrixAt(nc, m4); conifers.setColorAt(nc++, c); }
     else { broads.setMatrixAt(nb, m4); broads.setColorAt(nb++, c); }
     physics.addCylinder({ x: t.x, y: y + 1.5, z: t.z }, 1.5, 0.35 * t.scale);
@@ -183,8 +188,11 @@ function mergeCones(): THREE.BufferGeometry {
   return out;
 }
 
-const mesh = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => {
-  const m = new THREE.Mesh(geo, std(color));
+/** A landmark crown of leaves: foliage lighting kept dark (a landmark reads as a shape), and a tip gradient. */
+const crown = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => mesh(withTipGradient(geo), color, x, y, z, foliageMaterial(color, 'landmark'));
+
+const mesh = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, mat: THREE.Material = std(color)) => {
+  const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = m.receiveShadow = true;
   return m;
@@ -203,9 +211,9 @@ function buildCanopy(g: THREE.Group, physics: Physics, at: { x: number; z: numbe
   }
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    g.add(mesh(new THREE.IcosahedronGeometry(7, 1).scale(1, 0.32, 1), PALETTE.leafDeep, Math.cos(a) * 7, 11 + (i % 2), Math.sin(a) * 7));
+    g.add(crown(new THREE.IcosahedronGeometry(7, 1).scale(1, 0.32, 1), PALETTE.leafDeep, Math.cos(a) * 7, 11 + (i % 2), Math.sin(a) * 7));
   }
-  g.add(mesh(new THREE.IcosahedronGeometry(8, 1).scale(1, 0.3, 1), PALETTE.leafDeep, 0, 12.2, 0));
+  g.add(crown(new THREE.IcosahedronGeometry(8, 1).scale(1, 0.3, 1), PALETTE.leafDeep, 0, 12.2, 0));
   // The dawn sun is low (about 19 degrees), so an overhead canopy's shadow lands 35 m away. What
   // keeps the ring dim is a wall of low, sweeping crowns on the sun's side (east and north).
   for (let i = 0; i < 8; i++) {
@@ -213,7 +221,7 @@ function buildCanopy(g: THREE.Group, physics: Physics, at: { x: number; z: numbe
     const r = 13.5 + (i % 2);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const ty = terrain.heightAt(at.x + x, at.z + z) - g.position.y;
-    g.add(mesh(new THREE.IcosahedronGeometry(4.2, 1).scale(1.1, 1.25, 0.9), i % 3 ? PALETTE.leafDeep : PALETTE.needle, x, ty + 4.2 + (i % 3) * 0.7, z));
+    g.add(crown(new THREE.IcosahedronGeometry(4.2, 1).scale(1.1, 1.25, 0.9), i % 3 ? PALETTE.leafDeep : PALETTE.needle, x, ty + 4.2 + (i % 3) * 0.7, z));
   }
 }
 
