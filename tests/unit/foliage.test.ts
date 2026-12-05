@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import * as THREE from 'three';
 import { FOLIAGE, FOLIAGE_MARK, foliageMaterial, patchFoliageFragment, withTipGradient } from '../../src/render/foliage';
 
@@ -40,5 +42,25 @@ describe('foliage', () => {
     const lightsBegin = THREE.ShaderChunk.lights_fragment_begin;
     expect(lightsBegin).toContain('IncidentLight directLight;');
     expect(lightsBegin).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \)/);
+  });
+
+  it('landmark crowns get no shade fill and keep the shadow gate', () => {
+    const src = THREE.ShaderLib.standard.fragmentShader;
+    const tree = patchFoliageFragment(src, 'tree'), lm = patchFoliageFragment(src, 'landmark');
+    expect(tree).toContain('max(vis, step(ndl, 0.0))');
+    expect(lm).not.toContain('step(ndl, 0.0)');
+    expect(lm).toContain(`* ${FOLIAGE.landmarkFill.toFixed(3)} * unlit`);
+    expect(foliageMaterial(0x2c4634, 'landmark')).not.toBe(foliageMaterial(0x2c4634));
+  });
+
+  it('the game has exactly one directional light, which the foliage shader treats as the sun', () => {
+    const files: string[] = [];
+    const walk = (d: string) => readdirSync(d).forEach((n) => {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.ts')) files.push(p);
+    });
+    walk('src');
+    const count = files.reduce((k, p) => k + (readFileSync(p, 'utf8').match(/new THREE\.DirectionalLight\(/g)?.length ?? 0), 0);
+    expect(count).toBe(1);
   });
 });

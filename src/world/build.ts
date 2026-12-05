@@ -191,8 +191,8 @@ function mergeCones(): THREE.BufferGeometry {
   return out;
 }
 
-/** A crown of leaves: foliage lighting and a tip gradient. */
-const crown = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => mesh(withTipGradient(geo), color, x, y, z, foliageMaterial(color));
+/** A landmark crown of leaves: foliage lighting kept dark (a landmark reads as a shape), and a tip gradient. */
+const crown = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => mesh(withTipGradient(geo), color, x, y, z, foliageMaterial(color, 'landmark'));
 
 const mesh = (geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, mat: THREE.Material = std(color)) => {
   const m = new THREE.Mesh(geo, mat);
