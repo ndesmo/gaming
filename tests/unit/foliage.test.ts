@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { FOLIAGE, foliageMaterial, withTipGradient } from '../../src/render/foliage';
+import { FOLIAGE, FOLIAGE_MARK, foliageMaterial, patchFoliageFragment, withTipGradient } from '../../src/render/foliage';
 
 describe('foliage', () => {
   it('tip gradient runs from base at the lowest vertex to tip at the highest', () => {
@@ -20,5 +20,25 @@ describe('foliage', () => {
     expect(foliageMaterial(0x3d5c38)).toBe(foliageMaterial(0x3d5c38));
     expect(foliageMaterial(0x3d5c38)).not.toBe(foliageMaterial(0x2c4634));
     expect(foliageMaterial(0xffffff).vertexColors).toBe(true);
+  });
+
+  it('injects its lighting into the real standard shader (fails if three renames the chunks)', () => {
+    const src = THREE.ShaderLib.standard.fragmentShader;
+    expect(src).toContain('#include <common>');
+    expect(src).toContain('#include <lights_fragment_end>');
+    const out = patchFoliageFragment(src);
+    expect(out).toContain(FOLIAGE_MARK);
+    expect(out).toContain('uniform vec3 uShadeColor;');
+    expect(out).toContain('RECIPROCAL_PI');
+    // the material runs the same patch at compile time
+    const shader = { uniforms: {}, fragmentShader: src, vertexShader: '' } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    foliageMaterial(0x3d5c38).onBeforeCompile(shader, undefined as unknown as THREE.WebGLRenderer);
+    expect(shader.fragmentShader).toContain(FOLIAGE_MARK);
+  });
+
+  it('reads the sun from three.js, not from a copy', () => {
+    const lightsBegin = THREE.ShaderChunk.lights_fragment_begin;
+    expect(lightsBegin).toContain('IncidentLight directLight;');
+    expect(lightsBegin).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \)/);
   });
 });
