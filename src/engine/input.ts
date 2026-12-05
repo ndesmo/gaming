@@ -43,7 +43,7 @@ const KEY_LOOK_SPEED = 2.4; // rad/s
 const PAD_LOOK_SPEED = 3.0;
 const PAD_DEADZONE = 0.18;
 /** Camera turn per CSS pixel of a touch drag, radians. */
-const TOUCH_LOOK = 0.007;
+const TOUCH_LOOK = 0.0045;
 
 function emptyActions(): Record<Action, boolean> {
   return Object.fromEntries(ACTIONS.map((a) => [a, false])) as Record<Action, boolean>;
@@ -68,7 +68,7 @@ export class Input {
   constructor(private target: HTMLElement, public bindings: Bindings = DEFAULT_BINDINGS) {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('blur', () => { this.down.clear(); this.clearTouch(); });
     // Mouse events, not pointer events: pointerdown/pointerup fire only for the first button down
     // and the last one up, so a second button (attack while guarding) would be missed and stick.
     // A finger never reaches onMouseDown: the touch controls cancel every non-mouse pointerdown
@@ -104,6 +104,14 @@ export class Input {
       this.mouseDelta.y += e.movementY;
     }
   };
+
+  /** Let go of all touch state: stick, drag, held buttons and any pending tap. */
+  clearTouch(): void {
+    const t = this.touch;
+    t.move.x = t.move.y = t.drag.x = t.drag.y = 0;
+    t.held.clear();
+    t.tap = false;
+  }
 
   /** A touch button went down or up. A press shorter than one tick still counts once. */
   touchButton(a: Action, down: boolean): void {

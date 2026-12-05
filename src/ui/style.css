@@ -80,14 +80,14 @@ body.touch .hud[data-mode="play"] .touch-controls { display: block; }
 .touch-controls .stick::before { content: ""; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 2px solid var(--edge); background: rgba(18, 16, 22, 0.35); }
 .touch-controls .knob { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: var(--ink-soft); border: 2px solid var(--rim); }
 .tbtn { position: absolute; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-  font: inherit; font-size: 15px; font-variant: small-caps; letter-spacing: 0.08em; color: var(--ink);
+  font: inherit; font-size: calc(15px * var(--text-scale)); font-variant: small-caps; letter-spacing: 0.08em; color: var(--ink);
   background: var(--panel); border: 2px solid var(--rim); border-radius: 10px 10px 50% 50% / 10px 10px 62% 62%;
   min-width: 48px; min-height: 48px; padding: 0; filter: drop-shadow(0 1px 2px #000a); }
 .tbtn.held { background: var(--amber-held); color: var(--ink); }
-.tbtn.strike { width: 82px; height: 92px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); font-size: 17px; }
+.tbtn.strike { width: 82px; height: 92px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); font-size: calc(17px * var(--text-scale)); }
 .tbtn.guard { width: 64px; height: 72px; right: calc(134px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
 .tbtn.roll { width: 64px; height: 72px; right: calc(40px + env(safe-area-inset-right)); bottom: calc(142px + env(safe-area-inset-bottom)); }
-.tbtn.pause { width: 52px; height: 56px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 12px; }
+.tbtn.pause { width: 52px; height: 56px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: calc(12px * var(--text-scale)); }
 body.touch .hud[data-mode="title"] .card::after { content: "tap to wake"; }
 
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }

@@ -3,7 +3,7 @@
  * finger takes). Issue #92, part of #88.
  */
 import { test, expect, type Page, type CDPSession } from '@playwright/test';
-import { checkpoint, events, open, state, step } from './harness';
+import { checkpoint, events, face, open, state, step, walkTo } from './harness';
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
 
@@ -178,5 +178,88 @@ test('on the title a slow, drifting press still wakes the game', async ({ page }
   await touch(cdp, 'touchEnd', []);
   const s = await step(page, 5);
   expect(s.mode, 'a 400 ms press that drifted 40 px wakes the title').toBe('play');
+  expect(errors).toEqual([]);
+});
+
+test('sound starts inside the tap itself, not on a later tick', async ({ page }) => {
+  const errors = await open(page);
+  // WebKit on iOS starts audio only from inside a gesture's handler. Time moves only through
+  // step(), so an AudioContext that exists right after the tap, before any tick, was made in it.
+  await page.evaluate(() => {
+    const w = window as unknown as { made: number; AudioContext: typeof AudioContext };
+    w.made = 0;
+    const Real = w.AudioContext;
+    w.AudioContext = class extends Real { constructor(o?: AudioContextOptions) { super(o); w.made++; } };
+  });
+  await page.touchscreen.tap(600, 200);
+  expect(await page.evaluate(() => (window as unknown as { made: number }).made), 'context made in the tap').toBe(1);
+  const s = await step(page, 2);
+  expect(s.mode).toBe('play');
+  expect(errors).toEqual([]);
+});
+
+test('by touch: taps advance dialogue and skip a cutscene, and a guard held through a pause lets go', async ({ page }) => {
+  const errors = await open(page);
+  const cdp = await page.context().newCDPSession(page);
+  await page.touchscreen.tap(600, 200);
+  let s = await step(page, 2);
+  expect(s.mode).toBe('play');
+
+  // Guard held while another finger pauses: the controls hide, the guard thumb lifts while paused,
+  // and after resuming the player is not still guarding.
+  const guard = await centre(page, '.tbtn.guard');
+  const pause = await centre(page, '.tbtn.pause');
+  await touch(cdp, 'touchStart', [{ ...guard, id: 0 }]);
+  s = await step(page, 5);
+  expect(s.player.guarding).toBe(true);
+  await touch(cdp, 'touchStart', [{ ...guard, id: 0 }, { ...pause, id: 1 }]);
+  await touch(cdp, 'touchEnd', [{ ...guard, id: 0 }]);
+  s = await step(page, 2);
+  expect(s.mode).toBe('paused');
+  expect(await page.locator('.tbtn.guard').isVisible(), 'controls hidden while paused').toBe(false);
+  await touch(cdp, 'touchEnd', []);
+  const resume = (await page.getByRole('button', { name: 'Resume' }).boundingBox())!;
+  await page.touchscreen.tap(resume.x + resume.width / 2, resume.y + resume.height / 2);
+  s = await step(page, 5);
+  expect(s.mode).toBe('play');
+  expect(s.player.guarding, 'guard let go after a lift during the pause').toBe(false);
+
+  // The stick held while the window loses focus is let go.
+  await touch(cdp, 'touchStart', [{ x: 160, y: 280 }]);
+  await touch(cdp, 'touchMove', [{ x: 160, y: 200 }]);
+  s = await step(page, 5);
+  const a = { x: s.player.x, z: s.player.z };
+  s = await step(page, 10);
+  expect(Math.hypot(s.player.x - a.x, s.player.z - a.z), 'the stick is walking').toBeGreaterThan(0.3);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  s = await step(page, 5);
+  const c = { x: s.player.x, z: s.player.z };
+  s = await step(page, 20);
+  expect(Math.hypot(s.player.x - c.x, s.player.z - c.z), 'no walking after blur, thumb still down').toBeLessThan(0.3);
+  await touch(cdp, 'touchEnd', []);
+
+  // Dialogue: opened with the key (a touch Talk button is #93), then read to the end by taps alone.
+  await walkTo(page, -20.8, 32.4, { within: 0.6 });
+  await face(page, -20, 31);
+  await page.keyboard.press('KeyE');
+  s = await step(page, 2);
+  expect(s.mode).toBe('dialogue');
+  const lines = new Set([s.dialogue.text]);
+  for (let taps = 0; s.mode === 'dialogue' && taps < 40; taps++) {
+    await page.touchscreen.tap(600, 120);
+    s = await step(page, 30);
+    if (s.mode === 'dialogue') lines.add(s.dialogue.text);
+  }
+  expect(s.mode, 'dialogue read to the end by taps').toBe('play');
+  expect(lines.size, 'taps moved through several lines').toBeGreaterThan(2);
+  expect(s.flags).toContain('met-keeper');
+
+  // A cutscene: one tap skips it.
+  await checkpoint(page, { flags: ['met-keeper', 'briars-cleared', 'seal-opened'], at: [36.5, -25] });
+  s = await step(page, 2);
+  expect(s.mode).toBe('cutscene');
+  await page.touchscreen.tap(600, 200);
+  s = await step(page, 5);
+  expect(s.mode, 'a tap skipped the cutscene').not.toBe('cutscene');
   expect(errors).toEqual([]);
 });

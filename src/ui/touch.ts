@@ -63,7 +63,14 @@ export class TouchControls {
   private fingers = new Map<number, Finger>();
   private origin: Pt = { x: 0, y: 0 };
 
-  constructor(parent: HTMLElement, view: HTMLElement, private input: Input, private anyLiftIsTap: () => boolean = () => false) {
+  /**
+   * `onGesture` runs synchronously inside the lift and button-press handlers: WebKit on iOS starts
+   * or resumes an AudioContext only from inside such a handler, not from a later tick.
+   */
+  constructor(
+    parent: HTMLElement, view: HTMLElement, private input: Input,
+    private anyLiftIsTap: () => boolean = () => false, private onGesture: () => void = () => {},
+  ) {
     this.root = document.createElement('div');
     this.root.className = 'touch-controls';
     parent.appendChild(this.root);
@@ -88,7 +95,18 @@ export class TouchControls {
     view.addEventListener('pointercancel', this.cancel);
     // No double-tap zoom, long-press menu or text selection while playing by touch.
     view.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    // Losing focus may not send pointercancel: let go of everything so nothing stays held.
+    window.addEventListener('blur', this.reset);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.reset(); });
   }
+
+  /** Drop every finger and held control, as if all were lifted without a tap. */
+  reset = (): void => {
+    this.fingers.clear();
+    this.base.classList.remove('on');
+    for (const b of this.root.querySelectorAll('.tbtn.held')) b.classList.remove('held');
+    this.input.clearTouch();
+  };
 
   private show(on: boolean): void {
     document.body.classList.toggle('touch', on);
@@ -107,6 +125,7 @@ export class TouchControls {
       b.setPointerCapture?.(e.pointerId);
       b.classList.add('held');
       this.input.touchButton(action, true);
+      this.onGesture();
     });
     b.addEventListener('pointerup', release);
     b.addEventListener('pointercancel', release);
@@ -156,6 +175,7 @@ export class TouchControls {
     const f = this.fingers.get(e.pointerId);
     if (!f) return;
     this.fingers.delete(e.pointerId);
+    if (canTap) this.onGesture();
     if (canTap && (this.anyLiftIsTap() || (!f.moved && e.timeStamp - f.t0 < TAP_MS))) this.input.touch.tap = true;
     if (f.role === 'stick') {
       this.input.touch.move.x = this.input.touch.move.y = 0;

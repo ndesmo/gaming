@@ -98,7 +98,7 @@ export class Game {
     this.stage.scene.add(this.world.group);
     this.input = new Input(opts.canvas);
     this.hud = new Hud(opts.overlay);
-    this.touch = new TouchControls(this.hud.root, opts.canvas, this.input, () => this.mode === 'title');
+    this.touch = new TouchControls(this.hud.root, opts.canvas, this.input, () => this.mode === 'title', () => this.audio.unlock());
     this.cam = new ThirdPersonCamera(this.stage.camera, this.physics, this.world.terrain);
 
     this.player = new Player({
@@ -244,7 +244,7 @@ export class Game {
         this.tickDialogue(dt, input);
         break;
       case 'cutscene':
-        if (input.pressed.skip || input.pressed.pause) this.cutscene?.skip();
+        if (input.pressed.skip || input.pressed.pause || input.tap) this.cutscene?.skip();
         this.cutscene?.tick(dt);
         if (this.cutscene?.done) { this.cutscene = null; this.cam.scripted = false; this.mode = this.flags.has('slice-complete') ? 'ended' : 'play'; }
         return;

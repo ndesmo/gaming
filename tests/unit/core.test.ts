@@ -279,7 +279,7 @@ describe('input folds touch into the per-tick frame', () => {
     input.touch.drag.x = 100;
     input.touch.tap = true;
     const f = input.sample(dt);
-    expect(f.look.yaw).toBeCloseTo(0.7);
+    expect(f.look.yaw).toBeCloseTo(0.45); // 100 px at 0.0045 rad/px: a half-width drag on an 844 px phone is about 109°
     expect(f.tap).toBe(true);
     const g2 = input.sample(dt);
     expect(g2.look.yaw).toBe(0);
