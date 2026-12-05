@@ -29,6 +29,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 |---|---|---|
 | Weakest thing (critique 2026-12-04): the one puzzle has a single, signposted answer and asks for no reasoning (#25) | major | [agent-judgment: content/regions/glade.json socket positions; content/dialogue/keeper.json; slice.spec.ts "the whole slice" walks straight to it] |
 | The puzzle's shadow, seal and sockets do not read in the `dim-ring` view (#25) | major | [observed: `npm run capture` dim-ring.png, local run 2026-12-04] |
+| The build sometimes fails to load within 60 s under full-suite load, so playtests and captures fail intermittently and can shoot the loading screen (#104; duplicates #103, #87, #48, #101) | major | [observed: playtests/2026-12-04-main-recheck-load-timeouts.md, 1 fail in 16 tests; capture glade view timed out once] |
 | Rendering is not interpolated between ticks, so motion steps at 60 Hz on faster displays (#21) | major | [agent-judgment: src/game/game.ts:126-127 drops alpha; prevPos never read] |
 | Pause menu: changing a second option reverts the first (#22) | major | [agent-judgment: src/ui/hud.ts:122,128] |
 | A failed save write freezes the game (unguarded write inside the tick; loop stops on any throw) (#23) | major | [agent-judgment: src/game/save.ts; src/engine/loop.ts:37-45] |
