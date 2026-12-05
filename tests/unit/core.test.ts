@@ -5,6 +5,7 @@ import { Rng } from '../../src/engine/rng';
 import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
 import { shieldSvg } from '../../src/ui/hud';
 import { stickVector, STICK_RADIUS } from '../../src/ui/touch';
+import { Input } from '../../src/engine/input';
 import { Player, TUNING } from '../../src/game/player';
 import { Briar, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
@@ -239,5 +240,54 @@ describe('touch stick', () => {
     const v = stickVector({ x: 100, y: 300 }, { x: 100 + 3 * STICK_RADIUS, y: 300 });
     expect(Math.hypot(v.x, v.y)).toBeCloseTo(1);
     expect(v.origin).toEqual({ x: 100 + 2 * STICK_RADIUS, y: 300 });
+  });
+});
+
+describe('input folds touch into the per-tick frame', () => {
+  // Input listens on window and its target; in node both are inert stand-ins.
+  const g = globalThis as unknown as { window?: unknown };
+  const inert = { addEventListener() {} };
+  const make = () => {
+    if (!g.window) g.window = inert;
+    return new Input(inert as unknown as HTMLElement);
+  };
+  const dt = 1 / 60;
+
+  it('a touch button pressed and released between two ticks still counts once', () => {
+    const input = make();
+    input.touchButton('attack', true);
+    input.touchButton('attack', false);
+    const f = input.sample(dt);
+    expect(f.pressed.attack).toBe(true);
+    expect(f.held.attack).toBe(false);
+    expect(input.sample(dt).pressed.attack).toBe(false);
+  });
+  it('a held touch button is held every tick but pressed only on the first', () => {
+    const input = make();
+    input.touchButton('guard', true);
+    expect(input.sample(dt)).toMatchObject({ held: { guard: true }, pressed: { guard: true } });
+    expect(input.sample(dt)).toMatchObject({ held: { guard: true }, pressed: { guard: false } });
+    input.touchButton('guard', false);
+    expect(input.sample(dt).held.guard).toBe(false);
+  });
+  it('a drag turns the camera once, and a tap is reported once', () => {
+    const input = make();
+    input.touch.drag.x = 100;
+    input.touch.tap = true;
+    const f = input.sample(dt);
+    expect(f.look.yaw).toBeCloseTo(0.7);
+    expect(f.tap).toBe(true);
+    const g2 = input.sample(dt);
+    expect(g2.look.yaw).toBe(0);
+    expect(g2.tap).toBe(false);
+  });
+  it('the stick and a held button work together', () => {
+    const input = make();
+    input.touch.move.x = 0;
+    input.touch.move.y = 1;
+    input.touchButton('guard', true);
+    const f = input.sample(dt);
+    expect(f.move).toEqual({ x: 0, y: 1 });
+    expect(f.held.guard).toBe(true);
   });
 });

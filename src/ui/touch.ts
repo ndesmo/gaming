@@ -72,7 +72,8 @@ export class TouchControls {
     this.root.appendChild(this.base);
     for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
 
-    // Which layout: the device that was used last.
+    // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
+    // tablet pen user is better served by the on-screen buttons than by nothing.
     window.addEventListener('pointerdown', (e) => this.show(e.pointerType === 'touch' || e.pointerType === 'pen'), true);
     window.addEventListener('keydown', () => this.show(false), true);
     window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.show(false); }, true);
@@ -80,7 +81,7 @@ export class TouchControls {
     view.addEventListener('pointerdown', this.down);
     view.addEventListener('pointermove', this.move);
     view.addEventListener('pointerup', this.up);
-    view.addEventListener('pointercancel', this.up);
+    view.addEventListener('pointercancel', this.cancel);
     // No double-tap zoom, long-press menu or text selection while playing by touch.
     view.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   }
@@ -142,16 +143,21 @@ export class TouchControls {
     f.last = p;
   };
 
-  private up = (e: PointerEvent): void => {
+  private up = (e: PointerEvent): void => this.release(e, true);
+
+  /** A system gesture or palm rejection took the finger: let go, but it was never a tap. */
+  private cancel = (e: PointerEvent): void => this.release(e, false);
+
+  private release(e: PointerEvent, canTap: boolean): void {
     const f = this.fingers.get(e.pointerId);
     if (!f) return;
     this.fingers.delete(e.pointerId);
-    if (!f.moved && e.timeStamp - f.t0 < TAP_MS) this.input.touch.tap = true;
+    if (canTap && !f.moved && e.timeStamp - f.t0 < TAP_MS) this.input.touch.tap = true;
     if (f.role === 'stick') {
       this.input.touch.move.x = this.input.touch.move.y = 0;
       this.base.classList.remove('on');
     }
-  };
+  }
 
   private place(origin: Pt, thumb: Pt): void {
     this.base.style.transform = `translate(${origin.x}px, ${origin.y}px)`;

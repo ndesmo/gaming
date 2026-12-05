@@ -82,8 +82,34 @@ test('a phone player can wake, move, turn, strike, guard, roll and pause by touc
   s = await step(page, 10);
   expect(s.player.guarding).toBe(false);
 
-  // Pause in the corner.
+  // Both thumbs at once: the left drives the stick, the right holds guard, and a third finger on
+  // the right half turns the camera, since the stick is taken.
+  const yaw1 = s.camera.yaw;
+  await touch(cdp, 'touchStart', [{ x: 160, y: 280, id: 0 }, { ...guard, id: 1 }]);
+  await touch(cdp, 'touchMove', [{ x: 160, y: 220, id: 0 }, { ...guard, id: 1 }]);
+  await touch(cdp, 'touchStart', [{ x: 160, y: 220, id: 0 }, { ...guard, id: 1 }, { x: 480, y: 120, id: 2 }]);
+  for (let x = 500; x <= 600; x += 20) {
+    await touch(cdp, 'touchMove', [{ x: 160, y: 220, id: 0 }, { ...guard, id: 1 }, { x, y: 120, id: 2 }]);
+    await step(page, 1);
+  }
+  s = await step(page, 10);
+  expect(s.player.guarding, 'guard held beside the stick').toBe(true);
+  expect(Math.abs(s.camera.yaw - yaw1), 'third finger turned the camera').toBeGreaterThan(0.3);
+  await touch(cdp, 'touchEnd', []);
+  s = await step(page, 10);
+  expect(s.player.guarding).toBe(false);
+
+  // Pause in the corner, resume by touch, pause again.
   const pause = await centre(page, '.tbtn.pause');
+  await page.touchscreen.tap(pause.x, pause.y);
+  s = await step(page, 2);
+  expect(s.mode).toBe('paused');
+  const resume = await page.getByRole('button', { name: 'Resume' }).boundingBox();
+  expect(resume).not.toBeNull();
+  await page.touchscreen.tap(resume!.x + resume!.width / 2, resume!.y + resume!.height / 2);
+  s = await step(page, 2);
+  expect(s.mode, 'resumed by touch').toBe('play');
+  expect(s.player.guarding).toBe(false);
   await page.touchscreen.tap(pause.x, pause.y);
   s = await step(page, 2);
   expect(s.mode).toBe('paused');
@@ -93,5 +119,13 @@ test('a phone player can wake, move, turn, strike, guard, roll and pause by touc
   s = await step(page, 2);
   expect(s.mode).toBe('play');
   expect(await page.evaluate(() => document.body.classList.contains('touch'))).toBe(false);
+
+  // A touch brings the layout back; moving a mouse hands it back again.
+  await page.touchscreen.tap(600, 200);
+  await step(page, 2);
+  expect(await page.evaluate(() => document.body.classList.contains('touch'))).toBe(true);
+  await page.mouse.move(300, 150);
+  await page.mouse.move(340, 170);
+  expect(await page.evaluate(() => document.body.classList.contains('touch')), 'mouse use hides the touch layout').toBe(false);
   expect(errors).toEqual([]);
 });
