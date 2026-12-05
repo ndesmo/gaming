@@ -250,9 +250,13 @@ class PathsFromGit(unittest.TestCase):
         Path("playtests/notes.txt").write_bytes(b"temp 21\xb1C\n" * 50)
         self.assertFalse(same(changed, self.commit("only the byte changed")))
         # That holds even under a lossy decode, because --full-index puts both blob hashes in the
-        # diff. What guards the decode itself: git() gives back every byte, line endings included
-        # (text mode would fold \r\n and a lone \r into \n).
+        # diff. The decode itself is guarded by test_git_returns_every_byte.
+
+    def test_git_returns_every_byte(self):
+        # Load-bearing: the only test that fails if git() goes back to text mode (which folds \r\n
+        # and a lone \r into \n) or to a lossy decode ("replace", "ignore"). Do not drop it.
         raw = b"temp 21\xb1C\r\n" * 25 + b"lone\rcr\n"
+        Path("playtests").mkdir()
         Path("playtests/notes.txt").write_bytes(raw)
         self.commit("crlf")
         self.assertEqual(m.git("show", "HEAD:playtests/notes.txt").encode("utf-8", "surrogateescape"), raw)

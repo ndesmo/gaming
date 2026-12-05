@@ -285,6 +285,7 @@ def pause_reason() -> str | None:
 
 def gh(*args: str) -> str:
     # GitHub's JSON is UTF-8, but stderr can echo local bytes: decode as `git` does, escape errors.
+    # Stdout is expected to be UTF-8; surrogates from a malformed reply are tolerated, not expected.
     r = subprocess.run(["gh", *args], capture_output=True)
     if r.returncode:
         raise RuntimeError(f"gh {' '.join(args[:2])}: {printable(decode(r.stderr).strip()[:300])}")
