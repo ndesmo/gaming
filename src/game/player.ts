@@ -91,22 +91,26 @@ export class Player {
    * physics controller to resolve.
    */
   update(dt: number, input: InputFrame, camYaw: number, frozen: boolean): { dx: number; dy: number; dz: number } {
-    this.stateTime += dt;
     this.invuln = Math.max(0, this.invuln - dt);
-    if (frozen) return { dx: 0, dy: 0, dz: 0 };
-
+    // Presses made during a hitstop are kept. The guard follows the button and its parry clock runs
+    // through the hold, so a guard raised while held can block a second briar's blow (which ends
+    // the hold), and the parry window does not stretch by the length of the hold.
     if (input.pressed.attack) this.buffered = { action: 'attack', age: 0 };
     else if (input.pressed.dodge) this.buffered = { action: 'dodge', age: 0 };
-    else if (this.buffered && (this.buffered.age += dt) > TUNING.buffer) this.buffered = null;
+    else if (!frozen && this.buffered && (this.buffered.age += dt) > TUNING.buffer) this.buffered = null;
+    this.guarding = input.held.guard && (this.state === 'move');
+    if (!this.guarding) this.guardHeldFor = 0;
+    else this.guardHeldFor += dt;
+    // A hitstop holds the swing itself, not just the body: state time (which poses the arm and
+    // times the windows) does not advance while held.
+    if (frozen) return { dx: 0, dy: 0, dz: 0 };
+    this.stateTime += dt;
 
     // Camera-relative intent.
     const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
     const ix = input.move.x * cos + input.move.y * sin;
     const iz = -input.move.x * sin + input.move.y * cos;
     const intent = Math.hypot(ix, iz);
-
-    this.guarding = input.held.guard && (this.state === 'move');
-    this.guardHeldFor = this.guarding ? this.guardHeldFor + dt : 0;
 
     let targetVx = 0, targetVz = 0;
     switch (this.state) {
