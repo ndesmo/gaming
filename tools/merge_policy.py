@@ -136,7 +136,8 @@ def reasons_not(pr: dict, reviewer: str, bulk_problems: list[str], behind: bool 
     human = sorted(label_names(pr) & set(HUMAN_LABELS))
     if human:
         out.append("labelled " + ", ".join(human) + ": the owner decides")
-    other = [f["path"] for f in pr.get("files") or [] if not path_ok(f["path"])]
+    # Paths keep every byte (identity) for the checks; they are escaped only here, for display.
+    other = [printable(f["path"]) for f in pr.get("files") or [] if not path_ok(f["path"])]
     if other:
         out.append("touches paths the owner merges: " + ", ".join(sorted(other)[:5])
                    + (" ..." if len(other) > 5 else ""))
@@ -227,12 +228,14 @@ def changed_files(ref: str, head: str) -> list[dict]:
     """Every path the pull request adds, changes or deletes against main, read from git: `ref` is
     its fetched head, which must be the commit GitHub listed (`head`), or the paths would describe
     a different commit from the one merged. Renames are not paired up, so a file moved out of a
-    protected folder shows its old path too. Raises RuntimeError if git cannot say."""
+    protected folder shows its old path too. A path that is not UTF-8 holds lone surrogates;
+    escape it with `printable` before showing it. Raises RuntimeError if git cannot say."""
     at = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
     if at != head:
         raise RuntimeError(f"the fetched head {at[:7]} is not the listed head {head[:7]}")
     out = git("diff", "--name-only", "--no-renames", "-z", f"origin/main...{ref}")
-    return [{"path": printable(p)} for p in out.split("\0") if p]
+    # The decoded path, not its escaped display form: the allow-list checks identity.
+    return [{"path": p} for p in out.split("\0") if p]
 
 
 def use_git_files(pr: dict, ref: str) -> None:

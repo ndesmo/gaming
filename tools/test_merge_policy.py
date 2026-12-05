@@ -231,7 +231,7 @@ class PathsFromGit(unittest.TestCase):
         return sha
 
     def paths(self, sha):
-        return sorted(f["path"] for f in m.changed_files(self.REF, sha))
+        return sorted(m.printable(f["path"]) for f in m.changed_files(self.REF, sha))
 
     def test_a_change_with_bytes_that_are_not_utf8_still_compares(self):
         # Latin-1 text, not binary: git must treat it as text for the raw byte to reach the diff.
@@ -303,8 +303,15 @@ class PathsFromGit(unittest.TestCase):
         self.assertEqual(self.paths(sha), ["caf\\xe9.txt"])
         p = pr(headRefOid=sha, comments=[review(sha=sha)])
         m.use_git_files(p, self.REF)
-        text = self.printed(*m.reasons_not(p, BOT, []), *[f["path"] for f in p["files"]])
+        text = self.printed(*m.reasons_not(p, BOT, []), *[m.printable(f["path"]) for f in p["files"]])
         self.assertIn("caf\\xe9.txt", text)
+
+    def test_a_changed_path_keeps_its_bytes_for_the_allow_list(self):
+        # The allow-list checks identity, so changed_files hands it the decoded path, not the
+        # escaped display form; only messages are escaped.
+        sha = self.commit_raw_name(b"caf\xe9.txt")
+        [f] = m.changed_files(self.REF, sha)
+        self.assertEqual(f["path"].encode("utf-8", "surrogateescape"), b"caf\xe9.txt")
 
     def test_a_protected_path_that_is_not_utf8_is_still_refused(self):
         sha = self.commit_raw_name(b"caf\xe9", folder=b".claude")
@@ -329,6 +336,15 @@ class PathsFromGit(unittest.TestCase):
             with self.assertRaises(RuntimeError) as e:
                 m.gh("pr", "view")
         self.assertIn("caf\\xe9", self.printed(str(e.exception)))
+
+    def test_gh_stdout_that_is_not_utf8_comes_back_whole(self):
+        # Not expected from GitHub, but tolerated: every byte comes back, and escapes for print.
+        raw = b'{"title": "caf\xe9"}'
+        ok = subprocess.CompletedProcess([], 0, stdout=raw, stderr=b"")
+        with mock.patch.object(m.subprocess, "run", return_value=ok):
+            out = m.gh("pr", "view")
+        self.assertEqual(out.encode("utf-8", "surrogateescape"), raw)
+        self.assertIn("caf\\xe9", self.printed(m.printable(out)))
 
     def test_a_rename_out_of_a_protected_folder_shows_the_old_path(self):
         Path("experiments").mkdir()
