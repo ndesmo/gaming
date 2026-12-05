@@ -19,6 +19,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 | Content validation (schemas, references, orphan flags) | tested | [verified: npm run validate; core.test.ts] |
 | Glade prototype, start to end | tested | [verified: slice.spec.ts "the whole slice" (about 47 s of simulated play)] |
 | Placeholder audio (synthesised ambience and cues) | implemented | none: placeholder only |
+| Touch controls: floating stick, camera drag, action buttons, contextual action, safe areas, portrait hint | implemented | [verified: tests/playtest/touch.spec.ts]; the whole slice by touch is not yet tested (#132) |
 | Health as a quartered heraldic shield (replaces hearts) | tested | [verified: core.test.ts "the health shield" (cracked quarters drawn by shape; ward ring); v2 to v3 save migration] |
 | A secret wards the shield against the next blow (replaces the heart container) | tested | [verified: core.test.ts ward test; slice.spec.ts counting-stone test checks the ward and the HUD label] |
 | Direction F, *the Becalmed* (fort by the sea) | proposed | [proposal: design/directions.md] |
@@ -44,7 +45,6 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 | Audio is a synthesised placeholder, with no real music | major | [proposal: music request for the main theme] |
 | The region format has the glade's shape (one puzzle, one exit per region); it will need to generalise when the first real piece is built | minor | [agent-judgment: src/content/schema.ts] |
 | The first Vitest run after a source change sometimes fails to collect the suite ("reading 'config'"); the next run passes | minor | [observed: local runs, 2026-12-04, twice] |
-| CI workflows are not installed, so nothing is checked on push yet | major | owner action pending ([`CONTRIBUTING.md`](CONTRIBUTING.md#owner-setup)) |
 
 ## Failed approaches
 
