@@ -13,6 +13,9 @@
  *   touch that lifts (not one the browser cancels) wakes the game: a resting or drifting thumb
  *   must not be ignored at the very first moment.
  *
+ * - Held upright, the view is too narrow to play: a hint asks to turn the phone, and the game
+ *   pauses (issue #94). Landscape plays.
+ *
  * The layout is on from the start on a device whose only pointer is coarse (a phone), so the title
  * says "tap to wake" before the first tap; elsewhere it appears on the first touch. It follows the
  * device used last: a key press or mouse use hides it (`body.touch`, styled in style.css).
@@ -58,6 +61,10 @@ const BUTTONS: { action: Action; label: string; cls: string }[] = [
 
 interface Finger { id: number; start: Pt; t0: number; moved: boolean; last: Pt; role: 'stick' | 'look' }
 
+/** A phone, not a tablet, held upright. The only definition: the hint's CSS keys on `body.upright`,
+ *  which `syncUpright` sets from this query, so the hint and the hold cannot disagree. */
+const UPRIGHT = '(orientation: portrait) and (max-width: 600px)';
+
 export class TouchControls {
   readonly root: HTMLElement;
   private base: HTMLElement;
@@ -67,6 +74,10 @@ export class TouchControls {
   private act: HTMLButtonElement;
   private actLabel: string | null = null;
   private actReady = true;
+  private upright: MediaQueryList | null;
+  private hint: HTMLElement;
+  private wasUpright = false;
+  private announce = 0;
 
   /**
    * `onGesture` runs synchronously inside the lift and button-press handlers: WebKit on iOS starts
@@ -87,6 +98,12 @@ export class TouchControls {
     this.root.appendChild(this.base);
     for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
     this.act = this.button('interact', '', 'act');
+    this.hint = document.createElement('div');
+    this.hint.className = 'turn-hint';
+    this.hint.setAttribute('role', 'status');
+    parent.appendChild(this.hint);
+    this.upright = window.matchMedia?.(UPRIGHT) ?? null;
+    this.upright?.addEventListener?.('change', () => this.syncUpright());
 
     if (window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) this.show(true);
     // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
@@ -114,8 +131,32 @@ export class TouchControls {
     this.input.clearTouch();
   };
 
+  /** A phone held upright while the touch layout is on: the hint shows, play pauses, and a
+   *  cutscene or conversation is held where it is. A tablet upright has room to play. */
+  isUpright(): boolean {
+    return this.syncUpright();
+  }
+
+  /** Set `body.upright` (which shows the hint) from the one query. A live region announces a
+   *  change of text, not of visibility: the text is written a beat after the hint appears. */
+  private syncUpright(): boolean {
+    const on = !!this.upright?.matches && document.body.classList.contains('touch');
+    if (on !== this.wasUpright) {
+      this.wasUpright = on;
+      // Turning the phone means letting go: drop the stick and any held button now, rather than
+      // trust every browser to deliver the lift to a canvas the hint now covers.
+      if (on) this.reset();
+      document.body.classList.toggle('upright', on);
+      clearTimeout(this.announce);
+      this.hint.textContent = '';
+      if (on) this.announce = window.setTimeout(() => { this.hint.textContent = 'Turn your phone on its side to play'; }, 50);
+    }
+    return on;
+  }
+
   private show(on: boolean): void {
     document.body.classList.toggle('touch', on);
+    this.syncUpright();
   }
 
   /**

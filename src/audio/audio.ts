@@ -24,7 +24,7 @@ export class Audio {
     try { this.ctx = new AudioContext(); } catch { return; }
     const ctx = this.ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.volume;
+    this.master.gain.value = this.hushed ? 0 : this.volume;
     this.master.connect(ctx.destination);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -33,7 +33,31 @@ export class Audio {
     this.startAmbience();
   }
 
-  setVolume(v: number): void { this.volume = v; if (this.master) this.master.gain.value = v; }
+  private hushed = false;
+  get isHushed(): boolean { return this.hushed; }
+
+  /** The master gain right now, or null before the first gesture. For tests. */
+  get gain(): number | null { return this.master ? this.master.gain.value : null; }
+
+  setVolume(v: number): void {
+    this.volume = v;
+    if (!this.master || !this.ctx || this.hushed) return;
+    // A fade back from `hush` may still be scheduled: cancel it, or it ends on the old volume.
+    const g = this.master.gain;
+    g.cancelScheduledValues(this.ctx.currentTime);
+    g.setValueAtTime(v, this.ctx.currentTime);
+  }
+
+  /** Fade everything out (or back) while the game is held, e.g. a phone turned upright. */
+  hush(on: boolean): void {
+    if (on === this.hushed) return;
+    this.hushed = on;
+    if (!this.ctx || !this.master) return;
+    const g = this.master.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(on ? 0 : this.volume, t + 0.3);
+  }
 
   private startAmbience(): void {
     const ctx = this.ctx!, out = this.master!;

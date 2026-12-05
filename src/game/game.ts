@@ -236,7 +236,17 @@ export class Game {
 
   private tick(dt: number): void {
     const input = this.input.sample(dt);
+    const upright = this.touch.isUpright();
+    // Nobody is watching: the wind and music fade under the hint and come back with the view.
+    this.audio.hush(upright);
     if (input.pressed.pause && (this.mode === 'play' || this.mode === 'paused')) { this.togglePause(); return; }
+    // Turned upright mid-play: stop the world while the player cannot see it (issue #94). A menu,
+    // not a hold: turned back, their thumbs are not on the controls yet, so they choose when the
+    // fight goes on. A conversation or the ending has no threat, so it simply holds (below).
+    if (this.mode === 'play' && upright) { this.togglePause(); return; }
+    // A cutscene or a conversation is held still, not paused: it waits under the hint and goes on
+    // where it stopped once the phone is on its side again (the ending must not play unseen).
+    if ((this.mode === 'cutscene' || this.mode === 'dialogue') && upright) return;
     switch (this.mode) {
       case 'title':
         if (input.pressed.attack || input.pressed.interact || input.pressed.skip || input.pressed.dodge || input.tap) this.startPlay();
@@ -756,8 +766,11 @@ export class Game {
       flags: this.flags.list(),
       lantern: { ...this.lantern, x: round(this.lantern.x), z: round(this.lantern.z) },
       seal: { coverage: round(this.seal.coverage), open: this.seal.open },
-      dialogue: c && this.mode === 'dialogue' ? { speaker: c.line.speaker, text: c.line.text, index: c.index, of: c.lines.length } : null,
+      dialogue: c && this.mode === 'dialogue' ? { speaker: c.line.speaker, text: c.line.text, index: c.index, of: c.lines.length, revealed: Math.floor(c.revealed) } : null,
       cutscene: this.cutscene ? this.cutscene.def.id : null,
+      hushed: this.audio.isHushed,
+      gain: this.audio.gain === null ? null : round(this.audio.gain),
+      volume: this.audio.volume,
       prompt: this.prompt,
       render: { calls: this.stage.renderer.info.render.calls, triangles: this.stage.renderer.info.render.triangles, geometries: this.stage.renderer.info.memory.geometries, textures: this.stage.renderer.info.memory.textures },
     };
