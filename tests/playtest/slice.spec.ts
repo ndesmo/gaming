@@ -274,3 +274,35 @@ test('the counting stone: a secret found by walking around the rocks', async ({ 
   expect(s.flags).toContain('found-counting-stone');
   expect((await events(page)).map((e) => e.type)).toContain('secret-found');
 });
+
+test('the ground at the start reads as a surface, not one flat fill (#44)', async ({ page }) => {
+  const errors = await open(page);
+  await begin(page); // real key; the start view looks across the worn flat toward the keeper
+  await step(page, 30);
+  // Two regions of the start frame. `patch` is the lower-left corner: open grass only (no
+  // player, no shadow, no flat), where the start view shows a straw patch. `lower` is the
+  // whole lower half, kept as a brightness guard.
+  const m = await page.evaluate(() => {
+    const src = document.querySelector('canvas') as HTMLCanvasElement;
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(src, 0, 0);
+    const mean = (x0: number, y0: number, x1: number, y1: number) => {
+      const w = Math.floor((x1 - x0) * src.width), h = Math.floor((y1 - y0) * src.height);
+      const d = g.getImageData(Math.floor(x0 * src.width), Math.floor(y0 * src.height), w, h).data;
+      let r = 0, gg = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4;
+      return { r: r / n, g: gg / n, b: b / n, lum: (0.2126 * r + 0.7152 * gg + 0.0722 * b) / n };
+    };
+    return { patch: mean(0, 0.6, 0.3, 1), lower: mean(0, 0.5, 1, 1) };
+  });
+  const rg = m.patch.r / m.patch.g;
+  console.log(`ground: patch rgb ${m.patch.r.toFixed(1)}/${m.patch.g.toFixed(1)}/${m.patch.b.toFixed(1)} r/g ${rg.toFixed(3)}, lower-half lum ${m.lower.lum.toFixed(1)}`);
+  // Main without #44 measures r/g 1.067 in this corner (olive grass). A straw patch you can see
+  // from the start pushes it well past that; its gold must not come from darkening the frame.
+  expect(rg).toBeGreaterThan(1.15);
+  expect(m.lower.lum).toBeGreaterThan(78); // main 83.2
+  expect(errors).toEqual([]);
+});
