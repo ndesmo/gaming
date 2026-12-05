@@ -251,6 +251,7 @@ class PathsFromGit(unittest.TestCase):
         Path("art.bin").write_bytes(b"\0" + b"b" * 100)
         changed = self.commit("changed")
         self.assertNotEqual(m.own_change(reviewed), m.own_change(changed))
+        # The regression check: without --full-index only an abbreviated hash appears.
         self.assertIn(self.sh("rev-parse", "HEAD:art.bin"), m.own_change(changed))
 
     def test_a_file_name_that_is_not_utf8_is_escaped_and_printable(self):
@@ -264,8 +265,19 @@ class PathsFromGit(unittest.TestCase):
         self.assertEqual(self.paths(sha), ["caf\\xe9.txt"])
         p = pr(headRefOid=sha, comments=[review(sha=sha)])
         m.use_git_files(p, self.REF)
-        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")   # strict, as main() prints
+        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")   # strict: stricter than main()'s stdout
         print(m.reasons_not(p, BOT, []), [f["path"] for f in p["files"]], file=out)
+        out.flush()
+
+    def test_a_git_error_that_is_not_utf8_is_escaped_and_printable(self):
+        # stderr can echo a file name that is not UTF-8; the error reaches main()'s print.
+        failed = subprocess.CompletedProcess([], 128, stdout="", stderr="bad path caf\udce9.txt")
+        p = pr(headRefOid="a" * 40, comments=[review(sha="a" * 40)])
+        with mock.patch.object(m.subprocess, "run", return_value=failed):
+            m.use_git_files(p, self.REF)
+        self.assertIn("caf\\xe9.txt", p["filesError"])
+        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")   # strict, no backslashreplace
+        print(m.reasons_not(p, BOT, []), file=out)
         out.flush()
 
     def test_a_rename_out_of_a_protected_folder_shows_the_old_path(self):

@@ -190,7 +190,7 @@ def git(*args: str) -> str:
     r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8",
                        errors="surrogateescape")
     if r.returncode:
-        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:200]}")
+        raise RuntimeError(f"git {' '.join(args[:2])}: {printable(r.stderr.strip()[:200])}")
     return r.stdout
 
 
