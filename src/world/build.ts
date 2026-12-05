@@ -8,7 +8,8 @@ import { Rng } from '../engine/rng';
 import type { Physics } from '../engine/physics';
 import { PALETTE } from '../render/palette';
 import { foliageMaterial, withTipGradient } from '../render/foliage';
-import { makeTerrain, placeTrees, valueNoise, type Terrain } from './terrain';
+import { groundColorField, groundMaterial } from './ground';
+import { makeTerrain, placeTrees, type Terrain } from './terrain';
 
 export interface BuiltWorld {
   terrain: Terrain;
@@ -34,9 +35,7 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
-  const tint = valueNoise(def.seed ^ 0x5151);
-  const cGrass = new THREE.Color(PALETTE.grass), cLight = new THREE.Color(PALETTE.grassLight);
-  const cEarth = new THREE.Color(PALETTE.earth), cRock = new THREE.Color(PALETTE.rock), cMoss = new THREE.Color(PALETTE.moss);
+  const groundColor = groundColorField(def, terrain.waterLevel);
   const tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -44,18 +43,12 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
     pos.setY(i, y);
     const e = 0.6;
     const slope = Math.hypot(terrain.heightAt(x + e, z) - terrain.heightAt(x - e, z), terrain.heightAt(x, z + e) - terrain.heightAt(x, z - e)) / (2 * e);
-    tmp.copy(cGrass).lerp(cLight, THREE.MathUtils.clamp(tint(x / 9, z / 9) * 0.5 + 0.5, 0, 1) * 0.6);
-    // Worn earth on the flats people walk (the paths between places).
-    const worn = def.terrain.flats.reduce((w, f) => Math.max(w, 1 - Math.hypot(x - f.at.x, z - f.at.z) / (f.radius * 0.75)), 0);
-    if (worn > 0) tmp.lerp(cEarth, Math.min(1, worn * 1.3) * 0.55);
-    if (slope > 0.55) tmp.lerp(cRock, Math.min(1, (slope - 0.55) * 2.5));
-    else if (slope > 0.35) tmp.lerp(cMoss, 0.4);
-    if (y < terrain.waterLevel + 0.15) tmp.lerp(cEarth, 0.7);
+    groundColor(x, z, y, slope, tmp);
     colors.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const ground = new THREE.Mesh(geo, std(0xffffff, { vertexColors: true }));
+  const ground = new THREE.Mesh(geo, groundMaterial());
   ground.receiveShadow = true;
   ground.name = 'terrain';
   group.add(ground);
