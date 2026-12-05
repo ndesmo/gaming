@@ -26,6 +26,12 @@ export const BRIAR = {
   radius: 0.6,
 } as const;
 
+/**
+ * Hitstop: on contact, the two parties to it (and only they) hold still for a moment, so the blow
+ * reads as landing on something. Bystanders keep moving. Seconds, before the reduce-motion scale.
+ */
+export const HITSTOP = { hit: 0.065, parry: 0.1, reducedScale: 0.5 } as const;
+
 export interface BriarTarget { x: number; z: number; receiveHit(fx: number, fz: number, damage: number): 'ignored' | 'blocked' | 'parried' | 'hurt' }
 
 export interface BriarEvents { telegraph(b: Briar): void; lunge(b: Briar): void; hurt(b: Briar): void; died(b: Briar): void }
@@ -37,6 +43,8 @@ export class Briar {
   yaw = 0;
   private lungeDir = { x: 0, z: 1 };
   private hasHit = false;
+  /** Seconds this briar is held in hitstop: no thinking, moving or state time while above zero. */
+  hitstop = 0;
   /** Seconds the hurt flash shows. */
   flash = 0;
 
@@ -47,6 +55,7 @@ export class Briar {
   private enter(s: BriarState) { this.state = s; this.stateTime = 0; this.hasHit = false; }
 
   update(dt: number, target: BriarTarget, mayAttack: () => boolean, releaseToken: () => void): void {
+    if (this.hitstop > 0) { this.hitstop = Math.max(0, this.hitstop - dt); return; }
     this.stateTime += dt;
     this.flash = Math.max(0, this.flash - dt);
     const dx = target.x - this.x, dz = target.z - this.z;

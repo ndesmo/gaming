@@ -18,7 +18,7 @@ import { PALETTE } from '../render/palette';
 import { makeStage, type Stage } from '../render/stage';
 import { DEFAULT_OPTIONS, Hud, type Options } from '../ui/hud';
 import { buildWorld, type BuiltWorld } from '../world/build';
-import { Briar, BRIAR } from './briar';
+import { Briar, BRIAR, HITSTOP } from './briar';
 import { ThirdPersonCamera } from './camera';
 import { Player, TUNING } from './player';
 import { readSave, SAVE_VERSION, writeSave, clearSave, type SaveData } from './save';
@@ -57,6 +57,8 @@ export class Game {
   readonly events: GameEvent[] = [];
   mode: Mode = 'title';
   options: Options = { ...DEFAULT_OPTIONS };
+  /** The options the player has set themselves; the only ones saved. */
+  private chosen: Partial<Options> = {};
 
   private cam: ThirdPersonCamera;
   private rig: ChildRig;
@@ -64,7 +66,10 @@ export class Game {
   private briars: { b: Briar; rig: BriarRig }[] = [];
   private attackToken: Briar | null = null;
   private lockTarget: Briar | null = null;
+  /** Seconds the player is held in hitstop (briars carry their own). */
   private hitstop = 0;
+  /** The briar whose update is running, so a parry can freeze the one it caught. */
+  private ticking: Briar | null = null;
   private conversation: Conversation | null = null;
   private heard = new Set<string>();
   private cutscene: CutscenePlayer | null = null;
@@ -97,9 +102,10 @@ export class Game {
       swing: (step) => { this.cue('swing'); this.log('swing', { step }); },
       hitWindow: (_step, reach, arc) => this.resolveSwing(reach, arc),
       dodged: () => { this.cue('dodge'); this.log('dodge'); },
-      hurt: () => { this.cue('hurt'); this.shake(0.8); this.log('player-hurt', { health: this.player.health }); },
-      blocked: (parry) => { this.cue(parry ? 'parry' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block'); if (parry) this.hitstop = 0.1; },
-      warded: () => { this.cue('block'); this.shake(0.5); this.log('ward-broke'); },
+      // A blow that lands ends the player's own hold: it is never erased by it, nor delayed.
+      hurt: () => { this.hitstop = 0; this.cue('hurt'); this.shake(0.8); this.log('player-hurt', { health: this.player.health }); },
+      blocked: (parry) => { this.hitstop = 0; this.cue(parry ? 'parry' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block'); if (parry) this.holdContact(HITSTOP.parry, this.ticking ? [this.ticking] : []); },
+      warded: () => { this.hitstop = 0; this.cue('block'); this.shake(0.5); this.log('ward-broke'); },
       down: () => { this.log('player-down'); this.downTimer = 0; },
     });
 
@@ -256,6 +262,17 @@ export class Game {
     p.lockTargetYaw = this.lockTarget ? Math.atan2(this.lockTarget.x - p.x, this.lockTarget.z - p.z) : null;
     this.cam.tick(dt, input.look.yaw, input.look.pitch, p.yaw, p.speed, this.lockTarget ? p.lockTargetYaw : null);
 
+    // Briars run on their own clocks: a hitstop holds only the briars in the contact. They tick
+    // before the player, so a contact made in either update holds both sides from the next tick
+    // and releases them on the same tick (a playtest caught the struck briar resuming one early).
+    for (const { b } of this.briars) {
+      this.ticking = b;
+      b.update(dt, p, () => this.takeToken(b), () => this.releaseToken(b));
+      b.x = THREE.MathUtils.clamp(b.x, -60, 60); b.z = THREE.MathUtils.clamp(b.z, -60, 60);
+    }
+    this.ticking = null;
+    this.separateBriars();
+
     this.prevPos.set(p.x, p.y, p.z);
     const d = p.update(dt, input, this.cam.yaw, frozen);
     if (!frozen) {
@@ -266,12 +283,6 @@ export class Game {
       p.x = res.feet.x; p.y = res.feet.y; p.z = res.feet.z;
       p.grounded = res.grounded;
       if (p.y < this.world.terrain.heightAt(p.x, p.z) - 2) { this.log('fell-through'); this.physics.teleportCharacter({ x: p.x, y: this.world.terrain.heightAt(p.x, p.z) + 0.5, z: p.z }); }
-
-      for (const { b } of this.briars) {
-        b.update(dt, p, () => this.takeToken(b), () => this.releaseToken(b));
-        b.x = THREE.MathUtils.clamp(b.x, -60, 60); b.z = THREE.MathUtils.clamp(b.z, -60, 60);
-      }
-      this.separateBriars();
     }
     this.checkEncounters();
 
@@ -344,7 +355,7 @@ export class Game {
 
   private resolveSwing(reach: number, arc: number): void {
     const p = this.player, f = p.facing;
-    let hits = 0;
+    const struck: Briar[] = [];
     for (const { b } of this.briars) {
       if (!b.alive) continue;
       const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz);
@@ -352,9 +363,17 @@ export class Game {
       const ang = Math.acos(THREE.MathUtils.clamp((dx * f.x + dz * f.z) / (d || 1), -1, 1));
       if (ang > arc) continue;
       b.takeHit(p.x, p.z, 1, () => this.releaseToken(b));
-      hits++;
+      struck.push(b);
     }
-    if (hits) { this.cue('hit'); this.hitstop = 0.065; this.shake(0.35); this.log('player-hit', { count: hits }); }
+    if (struck.length) { this.cue('hit'); this.holdContact(HITSTOP.hit, struck); this.shake(0.35); this.log('player-hit', { count: struck.length }); }
+  }
+
+  /** Hitstop for one contact: the player and the briars in it hold; everything else keeps time. */
+  private holdContact(seconds: number, briars: Briar[]): void {
+    const s = this.options.reduceShake ? seconds * HITSTOP.reducedScale : seconds;
+    this.hitstop = Math.max(this.hitstop, s);
+    for (const b of briars) b.hitstop = Math.max(b.hitstop, s);
+    this.log('hitstop', { seconds: s, ids: briars.map((b) => b.id) });
   }
 
   private checkEncounters(): void {
@@ -488,12 +507,27 @@ export class Game {
     this.hud.showMenu(this.options, (o) => this.setOptions(o), () => this.togglePause(), () => this.restart());
   }
 
+  /**
+   * Startup: the player's saved choices over the system's defaults (such as prefers-reduced-motion).
+   * Nothing is written back, so an option the player never touched keeps following the system.
+   */
+  restoreOptions(saved: Partial<Options>, system: Partial<Options>): void {
+    this.chosen = { ...saved };
+    this.applyOptions({ ...DEFAULT_OPTIONS, ...system, ...saved });
+  }
+
+  /** A change from the menu. Only the options the player has changed are saved. */
   setOptions(o: Options): void {
+    for (const k of Object.keys(o) as (keyof Options)[]) if (o[k] !== this.options[k]) (this.chosen as Record<string, unknown>)[k] = o[k];
+    this.applyOptions(o);
+    try { localStorage.setItem('kept-wood.options', JSON.stringify(this.chosen)); } catch { /* private mode */ }
+  }
+
+  private applyOptions(o: Options): void {
     this.options = o;
     this.input.invertY = o.invertY;
     this.audio.setVolume(o.volume);
     this.hud.applyOptions(o);
-    try { localStorage.setItem('kept-wood.options', JSON.stringify(o)); } catch { /* private mode */ }
   }
 
   restart(): void {
@@ -704,10 +738,10 @@ export class Game {
     return {
       tick: this.loop.ticks,
       mode: this.mode,
-      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
+      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },
       lockTarget: this.lockTarget?.id ?? null,
-      enemies: this.briars.map(({ b }) => ({ id: b.id, state: b.state, health: b.health, x: round(b.x), z: round(b.z) })),
+      enemies: this.briars.map(({ b }) => ({ id: b.id, state: b.state, stateTime: round(b.stateTime), hitstop: round(b.hitstop), health: b.health, x: round(b.x), z: round(b.z) })),
       flags: this.flags.list(),
       lantern: { ...this.lantern, x: round(this.lantern.x), z: round(this.lantern.z) },
       seal: { coverage: round(this.seal.coverage), open: this.seal.open },
