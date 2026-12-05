@@ -82,3 +82,40 @@ test('mouse: guard (right) then strike (left), released in either order, never l
   expect((await events(page)).slice(since).map((e) => e.type)).toContain('swing');
   expect(errors).toEqual([]);
 });
+
+// #73: a save that parses but is missing fields used to throw inside the Game constructor on every
+// load, behind an error screen blaming WebGL. This boots the real storage path (no ?test).
+for (const [name, bad] of [['missing fields', '{"version":4}'], ['null position', null]] as const) {
+  test(`a damaged save (${name}) is kept aside and the game still starts`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    // A real v4 save with its position nulled, or a bare version stamp.
+    const text = bad ?? JSON.stringify({ version: 4, region: 'glade', position: null, yaw: 0, health: 4, maxHealth: 4, flags: ['met-keeper'], playTime: 3, lantern: { carried: false, socket: null, x: null, z: null } });
+    await page.addInitScript((t) => { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); localStorage.setItem('kept-wood.save', t); sessionStorage.setItem('seeded', '1'); } }, text);
+    await page.goto('/');
+    await page.waitForFunction(() => (window as any).__game?.ready, null, { timeout: 60_000 });
+    await expect(page.locator('.fatal')).toHaveCount(0);
+    const keys = await page.evaluate(() => Object.keys(localStorage));
+    expect(keys.some((k) => k.startsWith('kept-wood.save.unreadable'))).toBe(true);
+    // It is a fresh game: no flags from the damaged save, and a real key press leaves the title.
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).mode, { timeout: 5_000 }).toBe('play');
+    expect((await state(page)).flags).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a good save in real storage is loaded at boot', async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await checkpoint(page, { flags: ['met-keeper'], at: [-6, 18] });
+  const save = await page.evaluate(() => (window as any).__game.saveData());
+  await page.addInitScript((t) => { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); localStorage.setItem('kept-wood.save', t); sessionStorage.setItem('seeded', '1'); } }, JSON.stringify(save));
+  await page.goto('/');
+  await page.waitForFunction(() => (window as any).__game?.ready, null, { timeout: 60_000 });
+  await expect(page.locator('.fatal')).toHaveCount(0);
+  const s = await state(page);
+  expect(s.flags).toContain('met-keeper');
+  expect(Math.hypot(s.player.x + 6, s.player.z - 18)).toBeLessThan(0.5);
+  expect((await page.evaluate(() => Object.keys(localStorage))).some((k) => k.includes('unreadable'))).toBe(false);
+});

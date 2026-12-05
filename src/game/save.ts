@@ -6,6 +6,8 @@
  * functions with tests (tests/unit/save.test.ts). A save that cannot be read is kept aside under a
  * backup key rather than deleted.
  */
+import { z } from 'zod';
+
 export const SAVE_VERSION = 4;
 const KEY = 'kept-wood.save';
 
@@ -55,6 +57,29 @@ const MIGRATIONS: Record<number, (s: AnySave) => AnySave> = {
   },
 };
 
+const finite = z.number();   // zod rejects NaN and Infinity
+/** The lantern's ground position: NaN (or null, which is how JSON writes NaN) means "not placed". */
+const coord = z.union([z.number(), z.nan(), z.null()]).transform((v) => v ?? NaN);
+
+/** The shape a migrated save must have before the game may apply it. */
+const SaveSchema = z.object({
+  version: z.literal(SAVE_VERSION),
+  region: z.string(),
+  position: z.object({ x: finite, y: finite, z: finite }),
+  yaw: finite,
+  health: finite,
+  maxHealth: finite.positive(),
+  ward: z.boolean().optional(),
+  flags: z.array(z.string()),
+  playTime: finite.nonnegative(),
+  lantern: z.object({ carried: z.boolean(), socket: z.string().nullable(), x: coord, z: coord }),
+});
+
+/**
+ * Bring any older save forward to SAVE_VERSION and check its shape. Throws if the save cannot be
+ * used, so that a save which parses but is missing fields takes the same "kept aside" path as one
+ * that does not parse at all, instead of breaking the game at load.
+ */
 export function migrate(raw: unknown): SaveData {
   if (!raw || typeof raw !== 'object' || typeof (raw as AnySave).version !== 'number') {
     throw new Error('not a save');
@@ -66,7 +91,12 @@ export function migrate(raw: unknown): SaveData {
     if (!step) throw new Error(`no migration from v${s.version}`);
     s = step(s);
   }
-  return s as unknown as SaveData;
+  const checked = SaveSchema.safeParse(s);
+  if (!checked.success) {
+    const where = checked.error.issues.map((i) => i.path.join('.') || '(root)').join(', ');
+    throw new Error(`save is missing or has bad fields: ${where}`);
+  }
+  return checked.data as SaveData;
 }
 
 export interface Storage {
@@ -84,8 +114,14 @@ export function readSave(store: Storage): SaveData | null {
   try {
     return migrate(JSON.parse(text));
   } catch (e) {
-    store.setItem(`${KEY}.unreadable.${Date.now()}`, text);
-    console.warn('save could not be read; kept a backup', e);
+    try {
+      store.setItem(`${KEY}.unreadable.${Date.now()}`, text);
+      console.warn('save could not be read; kept a backup', e);
+    } catch (backupError) {
+      // Storage is full or refused the write. The original save is still under KEY, untouched,
+      // until the player's first new save; the game must still start.
+      console.warn('save could not be read, and the backup could not be written', e, backupError);
+    }
     return null;
   }
 }

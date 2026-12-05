@@ -73,6 +73,36 @@ describe('saves', () => {
     expect(readSave(s)).toBeNull();
     expect([...store.keys()].some((k) => k.startsWith('kept-wood.save.unreadable'))).toBe(true);
   });
+  it('rejects a save that parses but lacks fields, so it is kept aside and the game starts fresh', () => {
+    expect(() => migrate({ version: SAVE_VERSION })).toThrow(/flags/);
+    expect(() => migrate({ ...current, flags: 'met-keeper' })).toThrow(/flags/);
+    expect(() => migrate({ ...current, position: null })).toThrow(/position/);
+    expect(() => migrate({ ...current, health: 'three' })).toThrow(/health/);
+    expect(() => migrate({ ...current, yaw: NaN })).toThrow(/yaw/);
+    expect(() => migrate({ ...current, lantern: undefined })).toThrow(/lantern/);
+    // An old save that is missing fields fails after migrating, too.
+    expect(() => migrate({ version: 1 })).toThrow(/bad fields/);
+    const store = new Map<string, string>([['kept-wood.save', JSON.stringify({ version: SAVE_VERSION })]]);
+    const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    expect(readSave(s)).toBeNull();
+    expect([...store.keys()].some((k) => k.startsWith('kept-wood.save.unreadable'))).toBe(true);
+  });
+  it('an unplaced lantern (NaN, written as null by JSON) survives a round trip', () => {
+    const store = new Map<string, string>();
+    const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    writeSave(s, { ...current, lantern: { carried: false, socket: null, x: NaN, z: NaN } });
+    const back = readSave(s);
+    expect(back?.lantern.carried).toBe(false);
+    expect(Number.isNaN(back?.lantern.x)).toBe(true);
+    expect(migrate({ version: 1, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 12, maxHealth: 16, flags: [], playTime: 0 }).lantern.x).toBeNaN();
+  });
+  it('still starts when the save is unreadable and storage refuses the backup', () => {
+    const s = {
+      getItem: () => '{"version":4}',
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    };
+    expect(readSave(s)).toBeNull();
+  });
   it('round-trips', () => {
     const store = new Map<string, string>();
     const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
