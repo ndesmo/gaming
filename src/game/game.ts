@@ -57,6 +57,8 @@ export class Game {
   readonly events: GameEvent[] = [];
   mode: Mode = 'title';
   options: Options = { ...DEFAULT_OPTIONS };
+  /** The options the player has set themselves; the only ones saved. */
+  private chosen: Partial<Options> = {};
 
   private cam: ThirdPersonCamera;
   private rig: ChildRig;
@@ -100,9 +102,10 @@ export class Game {
       swing: (step) => { this.cue('swing'); this.log('swing', { step }); },
       hitWindow: (_step, reach, arc) => this.resolveSwing(reach, arc),
       dodged: () => { this.cue('dodge'); this.log('dodge'); },
-      hurt: () => { this.cue('hurt'); this.shake(0.8); this.log('player-hurt', { health: this.player.health }); },
-      blocked: (parry) => { this.cue(parry ? 'parry' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block'); if (parry) this.holdContact(HITSTOP.parry, this.ticking ? [this.ticking] : []); },
-      warded: () => { this.cue('block'); this.shake(0.5); this.log('ward-broke'); },
+      // A blow that lands ends the player's own hold: it is never erased by it, nor delayed.
+      hurt: () => { this.hitstop = 0; this.cue('hurt'); this.shake(0.8); this.log('player-hurt', { health: this.player.health }); },
+      blocked: (parry) => { this.hitstop = 0; this.cue(parry ? 'parry' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block'); if (parry) this.holdContact(HITSTOP.parry, this.ticking ? [this.ticking] : []); },
+      warded: () => { this.hitstop = 0; this.cue('block'); this.shake(0.5); this.log('ward-broke'); },
       down: () => { this.log('player-down'); this.downTimer = 0; },
     });
 
@@ -254,8 +257,6 @@ export class Game {
     this.playTime += dt;
     const frozen = this.hitstop > 0;
     this.hitstop = Math.max(0, this.hitstop - dt);
-    // Set before the briars tick, so a briar mid-lunge cannot land a blow on a player who cannot react.
-    this.player.held = frozen;
 
     this.updateLock(input);
     const p = this.player;
@@ -507,12 +508,27 @@ export class Game {
     this.hud.showMenu(this.options, (o) => this.setOptions(o), () => this.togglePause(), () => this.restart());
   }
 
+  /**
+   * Startup: the player's saved choices over the system's defaults (such as prefers-reduced-motion).
+   * Nothing is written back, so an option the player never touched keeps following the system.
+   */
+  restoreOptions(saved: Partial<Options>, system: Partial<Options>): void {
+    this.chosen = { ...saved };
+    this.applyOptions({ ...DEFAULT_OPTIONS, ...system, ...saved });
+  }
+
+  /** A change from the menu. Only the options the player has changed are saved. */
   setOptions(o: Options): void {
+    for (const k of Object.keys(o) as (keyof Options)[]) if (o[k] !== this.options[k]) (this.chosen as Record<string, unknown>)[k] = o[k];
+    this.applyOptions(o);
+    try { localStorage.setItem('kept-wood.options', JSON.stringify(this.chosen)); } catch { /* private mode */ }
+  }
+
+  private applyOptions(o: Options): void {
     this.options = o;
     this.input.invertY = o.invertY;
     this.audio.setVolume(o.volume);
     this.hud.applyOptions(o);
-    try { localStorage.setItem('kept-wood.options', JSON.stringify(o)); } catch { /* private mode */ }
   }
 
   restart(): void {

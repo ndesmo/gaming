@@ -57,8 +57,6 @@ export class Player {
   /** A ward absorbs the next blow that would crack a quarter, then is gone. */
   ward = false;
   invuln = 0;
-  /** True while the player is held in their own hitstop; blows cannot land on a held player. */
-  held = false;
   guarding = false;
   guardHeldFor = 0;
   lockTargetYaw: number | null = null;
@@ -77,7 +75,7 @@ export class Player {
   get facing() { return { x: Math.sin(this.yaw), z: Math.cos(this.yaw) }; }
 
   isInvulnerable(): boolean {
-    if (this.invuln > 0 || this.held) return true;
+    if (this.invuln > 0) return true;
     if (this.state === 'dodge') return this.stateTime >= TUNING.dodge.invulnFrom && this.stateTime <= TUNING.dodge.invulnTo;
     return false;
   }
@@ -93,16 +91,16 @@ export class Player {
    * physics controller to resolve.
    */
   update(dt: number, input: InputFrame, camYaw: number, frozen: boolean): { dx: number; dy: number; dz: number } {
-    this.held = frozen;
     this.invuln = Math.max(0, this.invuln - dt);
-    // Presses made during a hitstop are kept, and the guard follows the button, so a held player
-    // can still answer a second briar the moment the hold releases.
+    // Presses made during a hitstop are kept. The guard follows the button and its parry clock runs
+    // through the hold, so a guard raised while held can block a second briar's blow (which ends
+    // the hold), and the parry window does not stretch by the length of the hold.
     if (input.pressed.attack) this.buffered = { action: 'attack', age: 0 };
     else if (input.pressed.dodge) this.buffered = { action: 'dodge', age: 0 };
     else if (!frozen && this.buffered && (this.buffered.age += dt) > TUNING.buffer) this.buffered = null;
     this.guarding = input.held.guard && (this.state === 'move');
     if (!this.guarding) this.guardHeldFor = 0;
-    else if (!frozen) this.guardHeldFor += dt;
+    else this.guardHeldFor += dt;
     // A hitstop holds the swing itself, not just the body: state time (which poses the arm and
     // times the windows) does not advance while held.
     if (frozen) return { dx: 0, dy: 0, dz: 0 };

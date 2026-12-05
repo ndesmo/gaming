@@ -107,6 +107,7 @@ export class Hud {
     if (this.toastUntil && now > this.toastUntil) { this.toast.classList.remove('show'); this.toastUntil = 0; }
   }
 
+  /** Each change builds on the last, so changing two options in one visit keeps both. */
   showMenu(options: Options, onChange: (o: Options) => void, onResume: () => void, onRestart: () => void): void {
     this.menu.innerHTML = '';
     this.menu.classList.add('show');
@@ -119,13 +120,13 @@ export class Hud {
     const check = (key: 'invertY' | 'lockToggle' | 'reduceShake') => {
       const i = document.createElement('input');
       i.type = 'checkbox'; i.checked = options[key];
-      i.onchange = () => onChange({ ...options, [key]: i.checked });
+      i.onchange = () => onChange(options = { ...options, [key]: i.checked });
       return i;
     };
     const range = (key: 'volume' | 'textScale', min: number, max: number) => {
       const i = document.createElement('input');
       i.type = 'range'; i.min = String(min); i.max = String(max); i.step = '0.05'; i.value = String(options[key]);
-      i.oninput = () => onChange({ ...options, [key]: Number(i.value) });
+      i.oninput = () => onChange(options = { ...options, [key]: Number(i.value) });
       return i;
     };
     row('Volume', range('volume', 0, 1));

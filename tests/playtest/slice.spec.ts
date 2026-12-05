@@ -169,6 +169,19 @@ test('the reduce shake and hit pauses option, set in the pause menu, shortens hi
   expect((await state(page)).mode).toBe('play');
   const stop = await landBlow(page);
   expect(stop.data.seconds).toBeCloseTo(0.065 / 2, 4);
+  // Play itself holds for the shorter time: count the frozen ticks, not just the logged value.
+  let s = await state(page);
+  const t0 = s.player.stateTime;
+  let frozenTicks = 0;
+  while (s.player.hitstop > 0) {
+    s = await step(page, 1);
+    frozenTicks++;
+    expect(s.player.stateTime).toBe(t0);
+  }
+  expect(frozenTicks).toBe(Math.ceil(stop.data.seconds * TICK_HZ));
+  expect(frozenTicks).toBeLessThan(Math.ceil(0.065 * TICK_HZ));
+  s = await step(page, 1);
+  expect(s.player.stateTime).toBeGreaterThan(t0);
 });
 
 test('G1: the light puzzle: a wrong socket stays shut, the right one opens the seal', async ({ page }) => {
