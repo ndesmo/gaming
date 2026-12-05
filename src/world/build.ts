@@ -90,7 +90,11 @@ export function buildWorld(def: RegionDef, physics: Physics): BuiltWorld {
     s.setScalar(t.scale);
     m4.compose(p.set(t.x, y, t.z), q, s);
     trunks.setMatrixAt(i, m4);
-    const c = new THREE.Color(leafColors[t.variant]).offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.05, 0.05), rng.range(-0.04, 0.04));
+    // Hue/saturation jitter in HSL, brightness jitter as a ratio: three.js does HSL in linear space,
+    // where needle/leafDeep lightness is ~0.04, so an additive lightness jitter clamped some crowns
+    // to black. Same three draws in the same order, so the rest of the layout is unchanged.
+    const c = new THREE.Color(leafColors[t.variant]).offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.05, 0.05), 0);
+    c.multiplyScalar(1 + rng.range(-0.04, 0.04) * 3);
     if (t.variant === 0) { conifers.setMatrixAt(nc, m4); conifers.setColorAt(nc++, c); }
     else { broads.setMatrixAt(nb, m4); broads.setColorAt(nb++, c); }
     physics.addCylinder({ x: t.x, y: y + 1.5, z: t.z }, 1.5, 0.35 * t.scale);

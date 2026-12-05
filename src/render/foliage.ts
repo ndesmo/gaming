@@ -32,9 +32,9 @@ export const foliageLight = {
    *  way from white to the palette's sunlit-leaf/leaf ratio. It scales with the albedo, so a dark
    *  crown stays a dark green in backlight (never mustard) and the tip gradient carries through. */
   uThroughTint: { value: throughTint(0.3) },
-  /** Colour of the shade fill: the palette's sky fill, pulled 25% toward the deep leaf (at the same
+  /** Colour of the shade fill: the palette's sky fill, pulled 38% toward the deep leaf (at the same
    *  brightness), so shade leans blue-green instead of cyan. */
-  uShadeColor: { value: shadeColor(0.25) },
+  uShadeColor: { value: shadeColor(0.38) },
   /** Shadow-depth offset of one crown depth toward the sun; the stage sets it from its shadow camera. */
   uCrownShadowBias: { value: 0 },
 };

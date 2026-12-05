@@ -52,6 +52,19 @@ export function makeStage({ canvas, shadowMapSize = 2048, pixelRatioCap = 2 }: S
 
   scene.add(makeSky(sunDir));
 
+  // Foliage lighting assumes exactly one directional light, the sun (src/render/foliage.ts). Dev and
+  // test builds check it whenever the scene's top level changes, so a second one fails loudly.
+  if (__TEST_HOOKS__) {
+    let seen = -1;
+    scene.onBeforeRender = () => {
+      if (scene.children.length === seen) return;
+      seen = scene.children.length;
+      let n = 0;
+      scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) n++; });
+      if (n !== 1) console.error(`stage: foliage lighting expects exactly one directional light, found ${n}`);
+    };
+  }
+
   const follow = (t: THREE.Vector3) => {
     // Snap the shadow camera to texel-sized steps so shadows don't shimmer as the player moves.
     const step = (sc.right - sc.left) / shadowMapSize * 4;
