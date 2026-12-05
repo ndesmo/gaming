@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Rng } from '../../src/engine/rng';
 import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
 import { shieldSvg } from '../../src/ui/hud';
+import { stickVector, STICK_RADIUS } from '../../src/ui/touch';
+import { Input } from '../../src/engine/input';
 import { Player, TUNING } from '../../src/game/player';
 import { Briar, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
@@ -226,5 +228,70 @@ describe('hitstop', () => {
     for (let i = 0; i < 60; i++) p.update(1 / 60, guard, 0, true);
     expect(p.guardHeldFor).toBeGreaterThan(TUNING.parryWindow);
     expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+  });
+});
+
+describe('touch stick', () => {
+  it('is zero inside the dead zone, full at the rim, forward is up the screen', () => {
+    const o = { x: 100, y: 300 };
+    expect(stickVector(o, { x: 103, y: 300 })).toMatchObject({ x: 0, y: 0 });
+    const up = stickVector(o, { x: 100, y: 300 - STICK_RADIUS });
+    expect(up.x).toBeCloseTo(0);
+    expect(up.y).toBeCloseTo(1);
+    const half = stickVector(o, { x: 100 + STICK_RADIUS / 2, y: 300 });
+    expect(half.x).toBeGreaterThan(0.3);
+    expect(half.x).toBeLessThan(0.5);
+  });
+  it('drags its base along when the thumb slides past the rim, and never exceeds length 1', () => {
+    const v = stickVector({ x: 100, y: 300 }, { x: 100 + 3 * STICK_RADIUS, y: 300 });
+    expect(Math.hypot(v.x, v.y)).toBeCloseTo(1);
+    expect(v.origin).toEqual({ x: 100 + 2 * STICK_RADIUS, y: 300 });
+  });
+});
+
+describe('input folds touch into the per-tick frame', () => {
+  // Input listens on window and its target; in node both are inert stand-ins.
+  const inert = { addEventListener() {} };
+  beforeAll(() => { vi.stubGlobal('window', inert); });
+  afterAll(() => vi.unstubAllGlobals());
+  const make = () => new Input(inert as unknown as HTMLElement);
+  const dt = 1 / 60;
+
+  it('a touch button pressed and released between two ticks still counts once', () => {
+    const input = make();
+    input.touchButton('attack', true);
+    input.touchButton('attack', false);
+    const f = input.sample(dt);
+    expect(f.pressed.attack).toBe(true);
+    expect(f.held.attack).toBe(false);
+    expect(input.sample(dt).pressed.attack).toBe(false);
+  });
+  it('a held touch button is held every tick but pressed only on the first', () => {
+    const input = make();
+    input.touchButton('guard', true);
+    expect(input.sample(dt)).toMatchObject({ held: { guard: true }, pressed: { guard: true } });
+    expect(input.sample(dt)).toMatchObject({ held: { guard: true }, pressed: { guard: false } });
+    input.touchButton('guard', false);
+    expect(input.sample(dt).held.guard).toBe(false);
+  });
+  it('a drag turns the camera once, and a tap is reported once', () => {
+    const input = make();
+    input.touch.drag.x = 100;
+    input.touch.tap = true;
+    const f = input.sample(dt);
+    expect(f.look.yaw).toBeCloseTo(0.7);
+    expect(f.tap).toBe(true);
+    const g2 = input.sample(dt);
+    expect(g2.look.yaw).toBe(0);
+    expect(g2.tap).toBe(false);
+  });
+  it('the stick and a held button work together', () => {
+    const input = make();
+    input.touch.move.x = 0;
+    input.touch.move.y = 1;
+    input.touchButton('guard', true);
+    const f = input.sample(dt);
+    expect(f.move).toEqual({ x: 0, y: 1 });
+    expect(f.held.guard).toBe(true);
   });
 });
