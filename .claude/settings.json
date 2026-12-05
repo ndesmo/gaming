@@ -135,8 +135,6 @@
       "PowerShell(git clean -x*)",
       "Bash(git clean -fdx*)",
       "PowerShell(git clean -fdx*)",
-      "Bash(gh pr merge*)",
-      "PowerShell(gh pr merge*)",
       "Bash(gh pr review*)",
       "PowerShell(gh pr review*)",
       "Bash(gh repo edit*)",
@@ -197,7 +195,9 @@
       "Bash(gh issue create *approved*)",
       "PowerShell(gh issue create *approved*)",
       "Bash(gh issue edit *focus*)",
-      "PowerShell(gh issue edit *focus*)"
+      "PowerShell(gh issue edit *focus*)",
+      "Bash(gh pr merge*)",
+      "PowerShell(gh pr merge*)"
     ]
   },
   "hooks": {
