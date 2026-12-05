@@ -44,7 +44,8 @@ export const PALETTE = {
   // The keeper: undyed oatmeal wool and a peat-brown hood, a grown working figure (not a child).
   keeperCoat: 0x9c9077,
   keeperHood: 0x4f4334,
-  iron: 0x55575a,
+  brass: 0xc4a04e,
+  hoodShade: 0x1d1813,
   briar: 0x2f2a22,
   briarThorn: 0x5b4632,
   briarEye: 0xffa23a,

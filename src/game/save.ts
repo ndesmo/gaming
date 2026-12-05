@@ -49,7 +49,8 @@ const MIGRATIONS: Record<number, (s: AnySave) => AnySave> = {
   // v4: the friend NPC became the keeper; its flags were renamed.
   3: (s) => {
     const renamed: Record<string, string> = { 'met-pell': 'met-keeper' };
-    const flags = Array.isArray(s.flags) ? s.flags.filter((f): f is string => typeof f === 'string') : [];
+    const dropped = new Set(['has-lantern-permission']);   // set once, never read
+    const flags = Array.isArray(s.flags) ? s.flags.filter((f): f is string => typeof f === 'string' && !dropped.has(f)) : [];
     return { ...s, version: 4, flags: [...new Set(flags.map((f) => renamed[f] ?? f))] };
   },
 };

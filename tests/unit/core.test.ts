@@ -56,7 +56,7 @@ describe('saves', () => {
     expect(s.health).toBe(3);
   });
   it('migrates a v3 save: the friend NPC flag becomes the keeper flag', () => {
-    const s = migrate({ ...current, version: 3, flags: ['met-pell', 'briars-cleared', 'met-keeper'] });
+    const s = migrate({ ...current, version: 3, flags: ['met-pell', 'briars-cleared', 'has-lantern-permission', 'met-keeper'] });
     expect(s.version).toBe(4);
     expect(s.flags).toEqual(['met-keeper', 'briars-cleared']);
     expect(migrate({ ...current, version: 3, flags: null }).flags).toEqual([]);

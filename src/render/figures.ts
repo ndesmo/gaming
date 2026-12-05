@@ -74,12 +74,12 @@ export function makeChild(look: ChildLook): ChildRig {
   head.position.set(0, 1.2, 0);
   head.add(part(new THREE.IcosahedronGeometry(0.21, 1), skin, 0, 0.1, 0));
   if (look.hood) {
-    // A cowl: a deep rounded hood tipped back over the head, with a collar falling to the shoulders.
-    const cowl = part(new THREE.SphereGeometry(0.29, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, 0, 0.1, -0.05);
-    cowl.scale.set(1, 1.12, 1.08);
-    cowl.rotation.x = -0.35;
+    // A hood, not hair: one deep cowl whose point is pulled back and down behind the head (no
+    // hair falls like that), a shadowed face opening, and a capelet over the shoulders (below).
+    const cowl = part(new THREE.ConeGeometry(0.37, 0.68, 8, 1, true), hair, 0, 0.2, -0.05);
+    cowl.rotation.x = -0.62;
     head.add(cowl);
-    head.add(part(new THREE.CylinderGeometry(0.2, 0.3, 0.16, 7), hair, 0, -0.1, -0.02));
+    head.add(part(new THREE.CircleGeometry(0.19, 10), m(PALETTE.hoodShade), 0, 0.08, 0.13)); // shadowed face opening
   } else {
     const cap = part(new THREE.SphereGeometry(0.225, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.13, -0.02);
     cap.rotation.x = -0.25;
@@ -112,11 +112,21 @@ export function makeChild(look: ChildLook): ChildRig {
     sword.rotation.x = Math.PI / 2;
     armR.add(sword);
   }
+  if (look.hood) {
+    // The hood's capelet: drapes from the neck over the shoulders and upper arms.
+    body.add(part(new THREE.CylinderGeometry(0.17, 0.4, 0.36, 8), hair, 0, 1.0, 0));
+  }
   if (look.keys) {
-    const ring = part(new THREE.TorusGeometry(0.07, 0.012, 4, 10), m(PALETTE.iron), 0.2, 0.62, 0.12);
+    // Worn on the hip, where the approach path sees it, in warm brass so it reads against the coat.
+    const brass = m(PALETTE.brass);
+    const ring = part(new THREE.TorusGeometry(0.1, 0.02, 5, 12), brass, 0.31, 0.6, 0.02);
     ring.rotation.y = Math.PI / 2;
     body.add(ring);
-    for (let i = 0; i < 3; i++) body.add(part(new THREE.BoxGeometry(0.02, 0.11, 0.035), m(PALETTE.iron), 0.2, 0.52 - i * 0.015, 0.08 + i * 0.04));
+    for (let i = 0; i < 3; i++) {
+      const key = part(new THREE.BoxGeometry(0.035, 0.17, 0.05), brass, 0.33, 0.45, -0.06 + i * 0.06);
+      key.rotation.x = (i - 1) * 0.25;
+      body.add(key);
+    }
   }
   return { root, body, head, armL, armR, legL, legR, sword, materials };
 }
