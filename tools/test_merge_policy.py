@@ -411,7 +411,7 @@ class PathsFromGit(unittest.TestCase):
 class Run(unittest.TestCase):
     """main()'s loop over the open pull requests, with GitHub and git stubbed out."""
 
-    def run_policy(self, prs, *flags):
+    def run_policy(self, prs, *flags, bulk=lambda n: []):
         calls = []
 
         def gh(*a):
@@ -425,7 +425,7 @@ class Run(unittest.TestCase):
         files = {p["number"]: p["files"] for p in prs}
         out = io.StringIO()
         with mock.patch.object(m, "gh", gh), \
-                mock.patch.object(m, "bulk_problems", lambda n: []), \
+                mock.patch.object(m, "bulk_problems", bulk), \
                 mock.patch.object(m, "is_behind", lambda ref: False), \
                 mock.patch.object(m, "use_git_files",
                                   lambda p, ref: p.update(files=files[p["number"]])), \
@@ -434,6 +434,14 @@ class Run(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             self.assertEqual(m.main(), 0)
         return calls, out.getvalue()
+
+    def test_a_bulk_check_that_cannot_decode_fails_closed(self):
+        def bulk(n):
+            raise UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte")
+        calls, out = self.run_policy([pr(number=1)], "--apply", bulk=bulk)
+        self.assertEqual(self.merged(calls), [])
+        self.assertIn("#1: owner:", out)
+        self.assertIn("could not check", out)
 
     @staticmethod
     def merged(calls):

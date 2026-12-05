@@ -356,8 +356,8 @@ def main() -> int:
             pass                                       # stays UNKNOWN: not eligible this run
         try:
             bulk = bulk_problems(pr["number"])
-        except (subprocess.CalledProcessError, RuntimeError, ImportError) as e:
-            bulk = [f"could not check ({e})"]
+        except (subprocess.CalledProcessError, RuntimeError, ImportError, UnicodeError) as e:
+            bulk = [f"could not check ({printable(str(e))})"]   # fails closed, never crashes
         ref = f"refs/remotes/origin/pr/{pr['number']}"
         use_git_files(pr, ref)
         behind = main_moved or is_behind(ref)
