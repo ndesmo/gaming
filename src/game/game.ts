@@ -240,7 +240,9 @@ export class Game {
     // Nobody is watching: the wind and music fade under the hint and come back with the view.
     this.audio.hush(upright);
     if (input.pressed.pause && (this.mode === 'play' || this.mode === 'paused')) { this.togglePause(); return; }
-    // Turned upright mid-play: stop the world while the player cannot see it (issue #94).
+    // Turned upright mid-play: stop the world while the player cannot see it (issue #94). A menu,
+    // not a hold: turned back, their thumbs are not on the controls yet, so they choose when the
+    // fight goes on. A conversation or the ending has no threat, so it simply holds (below).
     if (this.mode === 'play' && upright) { this.togglePause(); return; }
     // A cutscene or a conversation is held still, not paused: it waits under the hint and goes on
     // where it stopped once the phone is on its side again (the ending must not play unseen).
