@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
-import { FOLIAGE, FOLIAGE_MARK, foliageMaterial, patchFoliageFragment, withTipGradient } from '../../src/render/foliage';
+import { FOLIAGE, FOLIAGE_MARK, foliageLight, foliageMaterial, patchFoliageFragment, setFoliageShadowCamera, withTipGradient } from '../../src/render/foliage';
 
 describe('foliage', () => {
   it('tip gradient runs from base at the lowest vertex to tip at the highest', () => {
@@ -47,10 +47,35 @@ describe('foliage', () => {
   it('landmark crowns get no shade fill and keep the shadow gate', () => {
     const src = THREE.ShaderLib.standard.fragmentShader;
     const tree = patchFoliageFragment(src, 'tree'), lm = patchFoliageFragment(src, 'landmark');
-    expect(tree).toContain('max(vis, step(ndl, 0.0))');
-    expect(lm).not.toContain('step(ndl, 0.0)');
+    expect(tree).toContain('float g = mix(vis, crownVis, step(ndl, 0.0));');
+    expect(lm).toContain('float g = vis;');
+    // GLSL needs each name declared before use (a shader that fails to compile draws nothing)
+    for (const out of [tree, lm]) {
+      for (const name of ['vis', 'crownVis', 'ndl']) expect(out.indexOf(`float ${name} =`)).toBeLessThan(out.indexOf('float g ='));
+    }
     expect(lm).toContain(`* ${FOLIAGE.landmarkFill.toFixed(3)} * unlit`);
     expect(foliageMaterial(0x2c4634, 'landmark')).not.toBe(foliageMaterial(0x2c4634));
+  });
+
+  it('warm transmission needs the camera to look toward the sun; nothing warm is view-independent', () => {
+    const tree = patchFoliageFragment(THREE.ShaderLib.standard.fragmentShader, 'tree');
+    expect(tree).toMatch(/float through = toward \* \(/);
+    expect(tree).not.toContain('throughFloor');
+    expect(tree).toContain(`max(${FOLIAGE.skyFloor.toFixed(3)}, 0.5 + 0.5 * dot(normal, upV))`);
+  });
+
+  it('the crown-deep shadow lookup reuses three.js getShadow, one crown depth toward the sun', () => {
+    expect(THREE.ShaderChunk.shadowmap_pars_fragment).toMatch(/float getShadow\( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord \)/);
+    expect(THREE.ShaderChunk.shadowmap_pars_fragment).toContain('shadowCoord.z += shadowBias;');
+    setFoliageShadowCamera(1, 161);
+    expect(foliageLight.uCrownShadowBias.value).toBeCloseTo(-FOLIAGE.crownDepth / 160, 8);
+  });
+
+  it('the stage sun casts shadows and hands its shadow camera to foliage', () => {
+    const stage = readFileSync('src/render/stage.ts', 'utf8');
+    expect(stage).toMatch(/sun\.castShadow = true;/);
+    expect(stage).toMatch(/setFoliageShadowCamera\(sc\.near, sc\.far\)/);
+    expect(stage).toMatch(/scene\.add\(sun,/);
   });
 
   it('the game has exactly one directional light, which the foliage shader treats as the sun', () => {
