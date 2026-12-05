@@ -134,6 +134,22 @@ test('a phone player can wake, move, turn, strike, guard, roll and pause by touc
   await page.mouse.move(340, 170);
   expect(await page.evaluate(() => document.body.classList.contains('touch')), 'mouse use hides the touch layout').toBe(false);
   expect(await page.evaluate(() => (window as unknown as { mouseDowns: number }).mouseDowns), 'no touch made a mousedown').toBe(0);
+
+  // Control: the counter above can fail. On an element that does not cancel the touch, the same
+  // CDP touch path does make a mousedown, so a zero on #game means the game's cancels worked.
+  await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.id = 'probe';
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:120px;height:120px;z-index:99999;background:#000';
+    const w = window as unknown as { probeDowns: number };
+    w.probeDowns = 0;
+    probe.addEventListener('mousedown', () => { w.probeDowns++; });
+    document.body.appendChild(probe);
+  });
+  await touch(cdp, 'touchStart', [{ x: 60, y: 60 }]);
+  await touch(cdp, 'touchEnd', []);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { probeDowns: number }).probeDowns),
+    { message: 'an uncancelled touch makes a mousedown (the counter can fail)', timeout: 2000 }).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 

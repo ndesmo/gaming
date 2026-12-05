@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Rng } from '../../src/engine/rng';
@@ -246,7 +246,7 @@ describe('touch stick', () => {
 describe('input folds touch into the per-tick frame', () => {
   // Input listens on window and its target; in node both are inert stand-ins.
   const inert = { addEventListener() {} };
-  vi.stubGlobal('window', inert);
+  beforeAll(() => { vi.stubGlobal('window', inert); });
   afterAll(() => vi.unstubAllGlobals());
   const make = () => new Input(inert as unknown as HTMLElement);
   const dt = 1 / 60;
