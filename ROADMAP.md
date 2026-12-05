@@ -44,6 +44,6 @@ frame says the game *starts* in a fort by the sea; that does not mean the fort m
 - [x] Playtest harness: real inputs, deterministic stepping, checkpoints, captures, fuzzing.
 - [x] Studio tooling: supervisor, claims, merge policy, lazy approval, asset checks, gates, dreams.
 - [x] Agent skills for each role.
-- [ ] CI, Pages and merge-policy workflows (**owner action**).
-- [ ] Branch protection and the critic account (**owner action**).
+- [x] CI, Pages and merge-policy workflows (owner, 2026-12-04).
+- [x] Branch protection and the critic account (owner, 2026-12-04).
 - [ ] Owner review of governance.
