@@ -436,12 +436,16 @@ class Run(unittest.TestCase):
         return calls, out.getvalue()
 
     def test_a_bulk_check_that_cannot_decode_fails_closed(self):
+        # The message holds a surrogate-escaped byte, as a name read with
+        # surrogateescape would: the reason must show it escaped, never raw.
         def bulk(n):
-            raise UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte")
+            raise UnicodeError("cannot read caf\udce9.png")
         calls, out = self.run_policy([pr(number=1)], "--apply", bulk=bulk)
         self.assertEqual(self.merged(calls), [])
         self.assertIn("#1: owner:", out)
-        self.assertIn("could not check", out)
+        self.assertIn("could not check (cannot read caf\\xe9.png)", out)
+        self.assertNotIn("\udce9", out)
+        out.encode("utf-8")                    # strict: raises if a surrogate got through
 
     @staticmethod
     def merged(calls):
