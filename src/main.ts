@@ -41,7 +41,14 @@ async function boot(): Promise<void> {
     game.loop.start();
   } catch (e) {
     console.error(e);
-    overlay.innerHTML = `<div class="fatal"><h2>The glade could not be opened.</h2><p>${String((e as Error).message ?? e).replace(/</g, '&lt;')}</p><p>This game needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari.</p></div>`;
+    const message = String((e as Error)?.message ?? e);
+    // Blame the browser only when it is the browser: no WebGL 2 at all, or three.js failing to make
+    // a context. Any other failure is ours, and saying "WebGL" would send the player the wrong way.
+    const noWebGL = /webgl/i.test(message) || !document.createElement('canvas').getContext('webgl2');
+    const hint = noWebGL
+      ? 'This game needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari.'
+      : 'Something in the game failed while starting. Reloading may help; if it keeps happening, please report it with the message above.';
+    overlay.innerHTML = `<div class="fatal"><h2>The glade could not be opened.</h2><p>${message.replace(/</g, '&lt;')}</p><p>${hint}</p></div>`;
   }
 }
 
