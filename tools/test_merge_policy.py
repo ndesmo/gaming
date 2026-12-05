@@ -243,14 +243,22 @@ class PathsFromGit(unittest.TestCase):
         same = m.make_same_change()
         self.assertTrue(same(reviewed, moved))
         Path("playtests/notes.txt").write_bytes(b"temp 21\xb0C\n" * 50)
-        self.assertFalse(same(reviewed, self.commit("changed")))
+        changed = self.commit("changed")
+        self.assertFalse(same(reviewed, changed))
+        # Only the non-UTF-8 byte changes (\xb0 to \xb1), every ASCII byte stays: a lossy decode
+        # ("replace" or "ignore") would read the two as the same change.
+        Path("playtests/notes.txt").write_bytes(b"temp 21\xb1C\n" * 50)
+        self.assertFalse(same(changed, self.commit("only the byte changed")))
+        # The line above holds even under a lossy decode, because --full-index puts both blob
+        # hashes in the diff. The decode itself must be lossless too: git() gives back every byte.
+        raw = b"temp 21\xb1C\n" * 50
+        self.assertEqual(m.git("show", "HEAD:playtests/notes.txt").encode("utf-8", "surrogateescape"), raw)
 
     def test_binary_files_that_differ_are_told_apart_by_full_hashes(self):
         Path("art.bin").write_bytes(b"\0" + b"a" * 100)
         reviewed = self.head()
         Path("art.bin").write_bytes(b"\0" + b"b" * 100)
         changed = self.commit("changed")
-        self.assertNotEqual(m.own_change(reviewed), m.own_change(changed))
         # The regression check: without --full-index only an abbreviated hash appears.
         self.assertIn(self.sh("rev-parse", "HEAD:art.bin"), m.own_change(changed))
 

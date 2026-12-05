@@ -196,7 +196,8 @@ def git(*args: str) -> str:
 
 def printable(text: str) -> str:
     """`text` read by `git`, with any byte that is not UTF-8 written as an escape (\\xe9), so it
-    can be printed or posted without an encoding error."""
+    can be printed or posted without an encoding error. For display only, not identity: a name
+    holding a literal backslash can print the same as one holding the raw byte."""
     return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
