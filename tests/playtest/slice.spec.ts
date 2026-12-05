@@ -10,10 +10,10 @@ const TICK_HZ = 60;
 const RING_ENTRY: [number, number][] = [[8, -1], [14, -8], [20, -17], [17.5, -23], [22, -24.5]];
 const LANTERN: [number, number] = [-16.5, 27.5];
 
-test('boots cleanly, and the player casts no shadow', async ({ page }) => {
+test('boots cleanly, and the player casts a shadow like everything else', async ({ page }) => {
   const errors = await open(page);
   const s = await begin(page);
-  expect(s.player.castsShadow).toBe(false);
+  expect(s.player.castsShadow).toBe(true);
   expect(s.player.health).toBe(4);
   expect(errors).toEqual([]);
 });
@@ -33,19 +33,19 @@ test('moves with real keys, accelerates quickly and stops cleanly', async ({ pag
   expect(Math.hypot(s.player.x - before.x, s.player.z - before.z)).toBeLessThan(0.9); // no ice-skating
 });
 
-test('Pell notices the missing shadow (dialogue with real input)', async ({ page }) => {
+test('the keeper explains the proving ground (dialogue with real input)', async ({ page }) => {
   await open(page);
   await begin(page);
   await walkTo(page, -20.8, 32.4, { within: 0.6 });
   await face(page, -20, 31);
   const s = await state(page);
-  expect(s.prompt).toContain('Talk to Pell');
+  expect(s.prompt).toContain('Talk to the keeper');
   await tap(page, 'KeyE');
   const lines = await readDialogue(page);
-  expect(lines.some((l) => l.includes("You haven't got one"))).toBe(true);
+  expect(lines.some((l) => l.includes('Nothing here is canon'))).toBe(true);
   const after = await state(page);
   expect(after.mode).toBe('play');
-  expect(after.flags).toContain('met-pell');
+  expect(after.flags).toContain('met-keeper');
   // She has moved on: talking again gives the next branch, not the first one again.
   await tap(page, 'KeyE');
   const again = await readDialogue(page);
@@ -55,7 +55,7 @@ test('Pell notices the missing shadow (dialogue with real input)', async ({ page
 test('G1: every briar lunge is telegraphed for at least 0.3 s, and the fight can be won', async ({ page }) => {
   await open(page);
   await begin(page);
-  await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
+  await checkpoint(page, { flags: ['met-keeper'], at: [-6, 15, 2.8], camYaw: 2.8 });
   const s = await fight(page);
   expect(s.flags).toContain('briars-cleared');
   const ev = await events(page);
@@ -72,7 +72,7 @@ test('G1: every briar lunge is telegraphed for at least 0.3 s, and the fight can
 test('a guard raised just before the hit parries and staggers the briar', async ({ page }) => {
   await open(page);
   await begin(page);
-  await checkpoint(page, { flags: ['met-pell'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
+  await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
   // Face the nearer briar and wait for it to wind up.
   await face(page, 3, 10);
   let tele = null;
@@ -187,7 +187,7 @@ test('the reduce shake and hit pauses option, set in the pause menu, shortens hi
 test('G1: the light puzzle: a wrong socket stays shut, the right one opens the seal', async ({ page }) => {
   await open(page);
   await begin(page);
-  await checkpoint(page, { flags: ['met-pell', 'briars-cleared'], at: [-16.5, 29.5, 3.14], camYaw: 3.14 });
+  await checkpoint(page, { flags: ['met-keeper', 'briars-cleared'], at: [-16.5, 29.5, 3.14], camYaw: 3.14 });
   await walkTo(page, ...LANTERN, { within: 1.0 });
   expect((await state(page)).prompt).toContain('Take the lantern');
   let s = await tap(page, 'KeyE');
@@ -214,12 +214,12 @@ test('G1: the light puzzle: a wrong socket stays shut, the right one opens the s
 test('the ending plays, and skipping it keeps the same progress', async ({ page }) => {
   await open(page);
   await begin(page);
-  await checkpoint(page, { flags: ['met-pell', 'briars-cleared', 'seal-opened'], at: [33, -27, 1.2], camYaw: 1.2 });
+  await checkpoint(page, { flags: ['met-keeper', 'briars-cleared', 'seal-opened'], at: [33, -27, 1.2], camYaw: 1.2 });
   let s = await walkTo(page, 36.5, -25, { within: 1.2 });
   s = await step(page, 2);
   expect(s.mode).toBe('cutscene');
   s = await step(page, 120);
-  expect(s.cutscene).toBe('shadow-at-the-door');
+  expect(s.cutscene).toBe('proving-ground-end');
   s = await tap(page, 'Enter');
   expect(s.mode).toBe('ended');
   expect(s.flags).toContain('slice-complete');
@@ -229,7 +229,7 @@ test('G1: the whole slice, start to end, with real inputs only', async ({ page }
   test.setTimeout(600_000);
   const errors = await open(page);
   await begin(page);
-  // Morning: Pell, and the lantern.
+  // The keeper, and the lantern.
   await walkTo(page, -20.8, 32.4, { within: 0.6 });
   await face(page, -20, 31);
   await tap(page, 'KeyE');

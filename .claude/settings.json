@@ -153,12 +153,6 @@
       "PowerShell(gh api *--method*)",
       "Bash(gh auth *)",
       "PowerShell(gh auth *)",
-      "Bash(gh issue edit *approved*)",
-      "PowerShell(gh issue edit *approved*)",
-      "Bash(gh issue create *approved*)",
-      "PowerShell(gh issue create *approved*)",
-      "Bash(gh issue edit *focus*)",
-      "PowerShell(gh issue edit *focus*)",
       "Bash(gh issue edit *priority:*)",
       "PowerShell(gh issue edit *priority:*)",
       "Bash(gh issue delete*)",
@@ -196,6 +190,14 @@
       "Bash(*gaming-studio*)",
       "PowerShell(*gaming-studio*)",
       "PowerShell(Remove-Item *-Recurse*)"
+    ],
+    "ask": [
+      "Bash(gh issue edit *approved*)",
+      "PowerShell(gh issue edit *approved*)",
+      "Bash(gh issue create *approved*)",
+      "PowerShell(gh issue create *approved*)",
+      "Bash(gh issue edit *focus*)",
+      "PowerShell(gh issue edit *focus*)"
     ]
   },
   "hooks": {

@@ -41,9 +41,9 @@ describe('terrain', () => {
 });
 
 describe('saves', () => {
-  const current: SaveData = { version: SAVE_VERSION, region: 'glade', position: { x: 1, y: 2, z: 3 }, yaw: 0, health: 3, maxHealth: 4, flags: ['met-pell'], playTime: 10, lantern: { carried: true, socket: null, x: 1, z: 3 } };
+  const current: SaveData = { version: SAVE_VERSION, region: 'glade', position: { x: 1, y: 2, z: 3 }, yaw: 0, health: 3, maxHealth: 4, flags: ['met-keeper'], playTime: 10, lantern: { carried: true, socket: null, x: 1, z: 3 } };
   it('migrates a v1 save (quarter units, no lantern) forward', () => {
-    const v1 = { version: 1, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 12, maxHealth: 16, flags: ['met-pell'], playTime: 5 };
+    const v1 = { version: 1, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 12, maxHealth: 16, flags: ['met-keeper'], playTime: 5 };
     const s = migrate(v1);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.health).toBe(3);
@@ -90,16 +90,16 @@ describe('the dim ring puzzle geometry', () => {
 });
 
 describe('story', () => {
-  const pell = Dialogue.parse(json('dialogue/pell.json'));
-  it('chooses Pell\'s branch from flags', () => {
-    expect(chooseBranch(pell, new Flags(), new Set())!.id).toBe('first-light');
-    expect(chooseBranch(pell, new Flags(['met-pell']), new Set())!.id).toBe('brambles');
-    expect(chooseBranch(pell, new Flags(['met-pell', 'briars-cleared']), new Set())!.id).toBe('dim-ring');
-    expect(chooseBranch(pell, new Flags(['met-pell', 'seal-opened']), new Set())!.id).toBe('after-seal');
+  const keeper = Dialogue.parse(json('dialogue/keeper.json'));
+  it('chooses the keeper branch from flags', () => {
+    expect(chooseBranch(keeper, new Flags(), new Set())!.id).toBe('first-light');
+    expect(chooseBranch(keeper, new Flags(['met-keeper']), new Set())!.id).toBe('brambles');
+    expect(chooseBranch(keeper, new Flags(['met-keeper', 'briars-cleared']), new Set())!.id).toBe('dim-ring');
+    expect(chooseBranch(keeper, new Flags(['met-keeper', 'seal-opened']), new Set())!.id).toBe('after-seal');
   });
   it('reveals text, completes on a press, then advances', () => {
     let ended = false;
-    const c = new Conversation([{ speaker: 'pell', text: 'abc' }, { speaker: 'pell', text: 'de' }], () => { ended = true; });
+    const c = new Conversation([{ speaker: 'keeper', text: 'abc' }, { speaker: 'keeper', text: 'de' }], () => { ended = true; });
     expect(c.advance()).toBe(true); // completes the reveal
     expect(c.advance()).toBe(true); // next line
     expect(c.index).toBe(1);
@@ -107,7 +107,7 @@ describe('story', () => {
     expect(ended).toBe(true);
   });
   it('a skipped cutscene leaves the same flags as a watched one', () => {
-    const def = Cutscene.parse(json('cutscenes/shadow-at-the-door.json'));
+    const def = Cutscene.parse(json('cutscenes/proving-ground-end.json'));
     const run = (skip: boolean) => {
       const flags = new Flags();
       const sink = { camera() {}, say() {}, fade() {}, title() {}, flag: (f: string) => void flags.add(f) };
