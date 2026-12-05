@@ -65,7 +65,7 @@ export function keysToward(dx: number, dz: number, camYaw: number): string[] {
   const len = Math.hypot(dx, dz) || 1;
   dx /= len; dz /= len;
   const fwd = dx * Math.sin(camYaw) + dz * Math.cos(camYaw);
-  const right = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
+  const right = -dx * Math.cos(camYaw) + dz * Math.sin(camYaw);   // screen-right is (-cos, sin)
   const keys: string[] = [];
   if (fwd > 0.38) keys.push('KeyW');
   if (fwd < -0.38) keys.push('KeyS');
