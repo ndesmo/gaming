@@ -14,7 +14,7 @@ import { Input, type InputFrame } from '../engine/input';
 import { TouchControls } from '../ui/touch';
 import { Loop, TICK } from '../engine/loop';
 import { Physics } from '../engine/physics';
-import { makeBriar, makeChild, KEEPER_LOOK, PLAYER_LOOK, type BriarRig, type ChildRig } from '../render/figures';
+import { makeBriar, makeChild, KEEPER_LOOK, KEEPER_SCALE, PLAYER_LOOK, type BriarRig, type ChildRig } from '../render/figures';
 import { PALETTE } from '../render/palette';
 import { makeStage, type Stage } from '../render/stage';
 import { DEFAULT_OPTIONS, Hud, type Options } from '../ui/hud';
@@ -112,7 +112,6 @@ export class Game {
       down: () => { this.log('player-down'); this.downTimer = 0; },
     });
 
-    // The player: no shadow. This one flag is the premise (design/directions.md, direction A).
     this.rig = makeChild(PLAYER_LOOK);
     this.stage.scene.add(this.rig.root);
 
@@ -120,9 +119,9 @@ export class Game {
     const keeperRig = makeChild(KEEPER_LOOK);
     keeperRig.root.position.set(keeperDef.at.x, this.world.terrain.heightAt(keeperDef.at.x, keeperDef.at.z), keeperDef.at.z);
     keeperRig.root.rotation.y = keeperDef.yaw;
-    keeperRig.root.scale.setScalar(1.08);
+    keeperRig.root.scale.setScalar(KEEPER_SCALE);
     this.stage.scene.add(keeperRig.root);
-    this.physics.addCylinder({ x: keeperDef.at.x, y: keeperRig.root.position.y + 0.7, z: keeperDef.at.z }, 0.7, 0.35);
+    this.physics.addCylinder({ x: keeperDef.at.x, y: keeperRig.root.position.y + 1.0, z: keeperDef.at.z }, 1.0, 0.55);   // the scaled coat hem
     this.keeper = { def: keeperDef, rig: keeperRig };
 
     this.lanternLight = new THREE.PointLight(PALETTE.lanternLight, 9, 15, 1.6);
@@ -670,8 +669,8 @@ export class Game {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     rig.root.rotation.y += dy * 0.05;
     rig.body.position.y = Math.sin(this.elapsed * 1.6) * 0.01;
-    rig.armL.rotation.x = -0.9;
-    rig.armR.rotation.x = this.mode === 'dialogue' ? -0.6 + Math.sin(this.elapsed * 5) * 0.25 : -0.1;
+    rig.armL.rotation.x = -0.12;
+    rig.armR.rotation.x = this.mode === 'dialogue' ? -0.6 + Math.sin(this.elapsed * 5) * 0.25 : -0.12;
     rig.head.rotation.x = this.mode === 'dialogue' ? Math.sin(this.elapsed * 7) * 0.05 : 0;
   }
 

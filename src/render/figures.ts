@@ -29,10 +29,22 @@ export interface ChildRig {
   materials: THREE.MeshStandardMaterial[];
 }
 
-export interface ChildLook { tunic: number; tunicDark: number; hair: number; skin: number; coatLength: number; sword: boolean; ledger: boolean }
+export interface ChildLook {
+  tunic: number; tunicDark: number; hair: number; skin: number; coatLength: number; sword: boolean;
+  /** A deep hood in place of hair (drawn in tunicDark). */
+  hood?: boolean;
+  /** Head size relative to a child's (default 1; the art direction keeps heads large). */
+  headScale?: number;
+  /** A ring of keys at the belt. */
+  keys?: boolean;
+}
 
-export const PLAYER_LOOK: ChildLook = { tunic: PALETTE.tunic, tunicDark: PALETTE.tunicDark, hair: PALETTE.hair, skin: PALETTE.skin, coatLength: 0.42, sword: true, ledger: false };
-export const KEEPER_LOOK: ChildLook = { tunic: PALETTE.keeperCoat, tunicDark: 0x5e2a20, hair: PALETTE.keeperHair, skin: 0xd9a27a, coatLength: 0.62, sword: false, ledger: true };
+export const PLAYER_LOOK: ChildLook = { tunic: PALETTE.tunic, tunicDark: PALETTE.tunicDark, hair: PALETTE.hair, skin: PALETTE.skin, coatLength: 0.42, sword: true };
+// The keeper: a grown, hooded post-keeper in a long undyed coat, not a child, nothing in hand. It
+// reads as grown through height (KEEPER_SCALE), not a smaller head: heads stay large, like toys.
+export const KEEPER_LOOK: ChildLook = { tunic: PALETTE.keeperCoat, tunicDark: PALETTE.keeperHood, hair: PALETTE.keeperHood, skin: 0xc79671, coatLength: 1.0, sword: false, hood: true, keys: true };
+/** The keeper is drawn at adult height. */
+export const KEEPER_SCALE = 1.45;
 
 export function makeChild(look: ChildLook): ChildRig {
   const materials: THREE.MeshStandardMaterial[] = [];
@@ -62,12 +74,24 @@ export function makeChild(look: ChildLook): ChildRig {
   const head = new THREE.Group();
   head.position.set(0, 1.2, 0);
   head.add(part(new THREE.IcosahedronGeometry(0.21, 1), skin, 0, 0.1, 0));
-  const cap = part(new THREE.SphereGeometry(0.225, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.13, -0.02);
-  cap.rotation.x = -0.25;
-  head.add(cap);
+  if (look.hood) {
+    // A hood, not hair and not a hat: a rounded cowl that wraps the head and falls below the chin,
+    // open only at the face (+z is the front). A capelet below the chin covers the shoulders.
+    const gap = 1.0;                             // half-width of the face opening, radians
+    const cowl = part(new THREE.SphereGeometry(0.28, 12, 8, Math.PI / 2 + gap, Math.PI * 2 - 2 * gap, 0, Math.PI * 0.78), hair, 0, 0.11, -0.01);
+    cowl.material = (cowl.material as THREE.MeshStandardMaterial).clone();
+    (cowl.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;   // the inside shows at the face
+    materials.push(cowl.material as THREE.MeshStandardMaterial);
+    head.add(cowl);
+  } else {
+    const cap = part(new THREE.SphereGeometry(0.225, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.13, -0.02);
+    cap.rotation.x = -0.25;
+    head.add(cap);
+  }
   const eyeM = m(0x1a1410);
   head.add(part(new THREE.SphereGeometry(0.025, 6, 4), eyeM, -0.075, 0.1, 0.19));
   head.add(part(new THREE.SphereGeometry(0.025, 6, 4), eyeM, 0.075, 0.1, 0.19));
+  head.scale.setScalar(look.headScale ?? 1);
   body.add(head);
 
   // Arms pivot at the shoulders.
@@ -91,15 +115,28 @@ export function makeChild(look: ChildLook): ChildRig {
     sword.rotation.x = Math.PI / 2;
     armR.add(sword);
   }
-  if (look.ledger) {
-    armL.add(part(new THREE.BoxGeometry(0.22, 0.28, 0.06), m(PALETTE.ledger), 0.02, -0.42, 0.1));
+  if (look.hood) {
+    // The hood's capelet: from the neck (below the chin) over the shoulders and upper arms. Open at
+    // the top, so nothing cuts through the head.
+    body.add(part(new THREE.CylinderGeometry(0.2, 0.46, 0.34, 8, 1, true), hair, 0, 0.9, 0));
+  }
+  if (look.keys) {
+    // Worn on the hip, where the approach path sees it, in warm brass so it reads against the coat.
+    const brass = m(PALETTE.brass);
+    // A small ring at the hip edge with three keys fanned below it, each separate.
+    const ring = part(new THREE.TorusGeometry(0.055, 0.013, 5, 12), brass, 0.37, 0.64, 0);
+    ring.rotation.y = Math.PI / 2;
+    body.add(ring);
+    for (let i = 0; i < 3; i++) {
+      const key = new THREE.Group();
+      key.position.set(0.38, 0.6, 0);
+      key.rotation.x = (i - 1) * 0.45;
+      key.add(part(new THREE.BoxGeometry(0.022, 0.12, 0.022), brass, 0, -0.07, 0));        // shank
+      key.add(part(new THREE.BoxGeometry(0.022, 0.03, 0.045), brass, 0, -0.12, 0.015));    // bit
+      body.add(key);
+    }
   }
   return { root, body, head, armL, armR, legL, legR, sword, materials };
-}
-
-/** Whether a figure casts shadows. The player's does not: that is the story. */
-export function setCastShadow(obj: THREE.Object3D, cast: boolean): void {
-  obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = cast; });
 }
 
 export interface BriarRig { root: THREE.Group; body: THREE.Group; eyes: THREE.MeshStandardMaterial; thorns: THREE.Group }

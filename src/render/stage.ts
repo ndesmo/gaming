@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { PALETTE } from './palette';
+import { setFoliageShadowCamera } from './foliage';
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -44,11 +45,25 @@ export function makeStage({ canvas, shadowMapSize = 2048, pixelRatioCap = 2 }: S
   sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 160;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
+  setFoliageShadowCamera(sc.near, sc.far);
   scene.add(sun, sun.target);
 
   scene.add(new THREE.HemisphereLight(PALETTE.ambientSky, PALETTE.ambientGround, 1.8));
 
   scene.add(makeSky(sunDir));
+
+  // Foliage lighting assumes exactly one directional light, the sun (src/render/foliage.ts). Dev and
+  // test builds check it whenever the scene's top level changes, so a second one fails loudly.
+  if (__TEST_HOOKS__) {
+    let seen = -1;
+    scene.onBeforeRender = () => {
+      if (scene.children.length === seen) return;
+      seen = scene.children.length;
+      let n = 0;
+      scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) n++; });
+      if (n !== 1) console.error(`stage: foliage lighting expects exactly one directional light, found ${n}`);
+    };
+  }
 
   const follow = (t: THREE.Vector3) => {
     // Snap the shadow camera to texel-sized steps so shadows don't shimmer as the player moves.

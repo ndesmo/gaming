@@ -14,7 +14,14 @@ export const PALETTE = {
 
   grass: 0x5a7140,
   grassLight: 0x8a9a52,
+  // Ground patches (#44): gold straw on dry rises, deep lush green where the ground holds water.
+  grassDry: 0xa38d45,
+  grassDamp: 0x4f7f45,
   earth: 0x7b6347,
+  // Darker, damper soil mixed into worn and low-lying earth so it is not one flat fill.
+  earthDark: 0x5e4a36,
+  // Pale, sun-bleached dust in the trodden middle of a path; balances earthDark.
+  earthDust: 0xa2825a,
   rock: 0x7e786d,
   rockDark: 0x5c5852,
   moss: 0x6f8a45,
@@ -28,7 +35,6 @@ export const PALETTE = {
 
   wood: 0x8a6440,
   woodDark: 0x5a3f28,
-  thatch: 0x9a7a48,
   stone: 0x8b867b,
   stoneCarve: 0xb7d0e8,
 
@@ -42,9 +48,10 @@ export const PALETTE = {
   tunic: 0x4a5a70,
   tunicDark: 0x323d4c,
   hair: 0x4a3020,
-  keeperCoat: 0x8c3f2e,
-  keeperHair: 0xc9873c,
-  ledger: 0x3b2b24,
+  // The keeper: undyed oatmeal wool and a peat-brown hood, a grown working figure (not a child).
+  keeperCoat: 0xb3a27e,
+  keeperHood: 0x765a42,
+  brass: 0xc4a04e,
   briar: 0x2f2a22,
   briarThorn: 0x5b4632,
   briarEye: 0xffa23a,

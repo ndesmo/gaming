@@ -54,9 +54,15 @@ describe('saves', () => {
   });
   it('migrates a v2 save (whole units) to shield quarters', () => {
     const s = migrate({ ...current, version: 2, health: 2, maxHealth: 3 });
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.maxHealth).toBe(4);
     expect(s.health).toBe(3);
+  });
+  it('migrates a v3 save: the friend NPC flag becomes the keeper flag', () => {
+    const s = migrate({ ...current, version: 3, flags: ['met-pell', 'briars-cleared', 'has-lantern-permission', 'met-keeper'] });
+    expect(s.version).toBe(4);
+    expect(s.flags).toEqual(['met-keeper', 'briars-cleared']);
+    expect(migrate({ ...current, version: 3, flags: null }).flags).toEqual([]);
   });
   it('refuses saves from a newer build rather than corrupting them', () => {
     expect(() => migrate({ ...current, version: SAVE_VERSION + 1 })).toThrow(/newer/);
