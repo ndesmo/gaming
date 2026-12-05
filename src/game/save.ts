@@ -6,7 +6,7 @@
  * functions with tests (tests/unit/save.test.ts). A save that cannot be read is kept aside under a
  * backup key rather than deleted.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const KEY = 'kept-wood.save';
 
 export interface SaveData {
@@ -45,6 +45,13 @@ const MIGRATIONS: Record<number, (s: AnySave) => AnySave> = {
     const max = Math.max(1, num(s.maxHealth, 3));
     const h = Math.min(max, Math.max(0, num(s.health, max)));
     return { ...s, version: 3, maxHealth: 4, health: Math.max(1, Math.round((h / max) * 4)) };
+  },
+  // v4: the friend NPC became the keeper; its flags were renamed.
+  3: (s) => {
+    const renamed: Record<string, string> = { 'met-pell': 'met-keeper' };
+    const dropped = new Set(['has-lantern-permission']);   // set once, never read
+    const flags = Array.isArray(s.flags) ? s.flags.filter((f): f is string => typeof f === 'string' && !dropped.has(f)) : [];
+    return { ...s, version: 4, flags: [...new Set(flags.map((f) => renamed[f] ?? f))] };
   },
 };
 

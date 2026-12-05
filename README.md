@@ -22,10 +22,11 @@ not whether it is fun. **[Tell us](../../issues/new?template=playtest-feedback.y
 
 ## How the studio works
 
-Five agent roles run as fresh passes in their own worktrees: a **director** who proposes the next
+Six agent roles run as fresh passes in their own worktrees: a **director** who proposes the next
 step from the evidence, a **maker** who builds, an independent **critic** who reviews every PR,
-a **playtester** who plays every build with real inputs, and a **dreamer** who invents the
-unexpected. The owner approves work, passes quality gates, and can veto, pause or refocus at any
+a **playtester** who plays every build with real inputs, a **dreamer** who invents the
+unexpected, and **talent**, who makes the case for hiring, changing or retiring roles
+([`staffing/`](staffing/)). The owner approves work, passes quality gates, and can veto, pause or refocus at any
 time. Nobody merges their own work. Untrusted contributions never run with privileged tokens.
 Every claim says how it is known.
 

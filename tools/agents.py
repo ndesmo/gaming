@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Adapted from tools/agents.py in the Leaning project (https://github.com/ndesmo/leaning), Apache-2.0.
-"""Supervisor for the studio's agents: director, maker, critic, playtester and dreamer. Standard
-library only; Windows, macOS, Linux. The director keeps the plan and the backlog; the maker builds
-features and fixes weaknesses; the critic reviews every pull request; the playtester plays each new
-build of main in a real browser; the dreamer invents unconventional ideas, most of which are parked
-or dead by design.
+"""Supervisor for the studio's agents: director, maker, critic, playtester, dreamer and talent.
+Standard library only; Windows, macOS, Linux. The director keeps the plan and the backlog; the maker
+builds features and fixes weaknesses; the critic reviews every pull request; the playtester plays
+each new build of main in a real browser; the dreamer invents unconventional ideas, most of which
+are parked or dead by design; talent looks for gaps in the studio's own skills and roles and
+proposes changes to them, which only the owner can approve.
 
 Each pass is one fresh, non-interactive `claude -p "/<role>-loop ..."` run inside that role's
 git worktree. The supervisor owns the schedule: it sleeps for the interval the pass asked for
@@ -29,8 +30,8 @@ issue labelled `pause-agents` (only issues the repository owner opened count). P
 finish; no new pass starts until the pause is lifted. The supervisor rechecks every 10 minutes.
 
 Models. Defaults are Claude Code aliases, never dated model ids, so they follow the current
-models: `opus` for most roles and `sonnet` for the playtester. Change them with --model, with
---models role=model, or with the STUDIO_MODEL environment variable.
+models: `opus` for most roles and `sonnet` for the playtester and talent. Change them with
+--model, with --models role=model, or with the STUDIO_MODEL environment variable.
 
 Permissions: allow and deny rules are read from origin/main's .claude/settings.json (never from
 a PR branch) and passed with --settings, with --permission-mode auto and --permission-prompts
@@ -54,20 +55,21 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 LOGS = REPO / ".agent-logs"
-ROLES = ("director", "maker", "critic", "playtester", "dreamer")
+ROLES = ("director", "maker", "critic", "playtester", "dreamer", "talent")
 # A short root on Windows: node_modules paths are deep, and the classic 260-character path limit
 # still bites some tools there.
 DEFAULT_WORKTREES = Path("C:/gw") if os.name == "nt" else Path.home() / "gaming-worktrees"
 # Claude Code aliases, not dated model ids: an alias follows the current model, so a default never
-# goes stale. The playtester mostly drives a browser and reads screenshots; a faster model is enough.
+# goes stale. The playtester mostly drives a browser and reads screenshots, and talent mostly reads
+# records and files issues; a faster model is enough for both.
 DEFAULT_MODEL = "opus"
-ROLE_MODEL = {"playtester": "sonnet"}
+ROLE_MODEL = {"playtester": "sonnet", "talent": "sonnet"}
 MODEL_ENV = "STUDIO_MODEL"
 PASS_TIMEOUT = {"maker": 2 * 3600, "critic": 2 * 3600, "director": 3600,
-                "playtester": 90 * 60, "dreamer": 2 * 3600}  # seconds
+                "playtester": 90 * 60, "dreamer": 2 * 3600, "talent": 3600}  # seconds
 DEFAULT_NEXT = {"maker": 30, "critic": 20, "director": 720, "playtester": 240,
-                "dreamer": 360}  # minutes, if a pass doesn't say
-CHANGES_PRS = ("maker", "director", "playtester", "dreamer")   # roles whose PR changes wake the critic
+                "dreamer": 360, "talent": 300}  # minutes, if a pass doesn't say
+CHANGES_PRS = ("maker", "director", "playtester", "dreamer", "talent")   # their PR changes wake the critic
 MERGE_EVERY = 1200                  # seconds between starts of the merge-policy workflow
 WATCH_EVERY = 300                   # seconds between checks of open PRs for conflicts and failing CI
 CI_FAILED = ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR")
@@ -77,11 +79,11 @@ BLOCKING = re.compile(r"(\d+)\s+blocking finding", re.I)
 # track how much of the shared plan allowance a role uses. All roles share one account, so the caps
 # keep one role from starving the others. Override with --daily-budgets and --pass-budgets.
 PASS_BUDGET_USD = {"maker": 6.0, "critic": 4.0, "director": 5.0, "playtester": 4.0,
-                   "dreamer": 5.0}    # one pass is stopped here
+                   "dreamer": 5.0, "talent": 2.0}    # one pass is stopped here
 # The critic reviews every PR head and gates every merge; at 30 its 5-hour share paused it with
 # nine PRs waiting, so the owner raised it to 60 (2026-12-04).
 DAILY_BUDGET_USD = {"maker": 30.0, "critic": 60.0, "director": 8.0, "playtester": 10.0,
-                    "dreamer": 10.0}  # role pauses until midnight
+                    "dreamer": 10.0, "talent": 6.0}  # role pauses until midnight
 IDLE_NEXT = 60
 PAUSE_RECHECK = 10                  # minutes between checks while the owner has paused the agents
 PAUSE_LABEL = "pause-agents"
@@ -100,7 +102,7 @@ STRIP_ENV = ("CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_SOCKET",
              "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
              "CLAUDE_CODE_SSE_PORT")
 BRANCH_PREFIXES = {"agent/": "maker", "dream/": "dreamer", "playtest/": "playtester",
-                   "direct/": "director"}
+                   "direct/": "director", "staff/": "talent"}
 
 _print_lock = threading.Lock()
 
@@ -294,6 +296,43 @@ def summarize(records: list[dict], since: dt.datetime) -> dict:
             n = sum(v for k, v in (u or {}).items() if k.lower().endswith("tokens") and isinstance(v, (int, float)))
             s["tokens"][model] = s["tokens"].get(model, 0) + n
     return out
+
+
+DIGEST_DAYS = 7
+DIGEST_RESULTS = 6       # latest pass summaries per role in the talent digest
+DIGEST_CHARS = 600
+
+
+def talent_digest(records: list[dict], state: dict, now: dt.datetime) -> dict:
+    """What the talent role reads about the other roles: the pass records live only in the
+    supervisor's checkout (.agent-logs), which a pass in its own worktree cannot see. Spend,
+    outcomes and each role's latest summaries over the last DIGEST_DAYS days; no secrets, no
+    stderr."""
+    since = now - dt.timedelta(days=DIGEST_DAYS)
+    week = summarize(records, since)
+    day = summarize(records, now - dt.timedelta(days=1))
+    roles = {}
+    for role in ROLES:
+        mine = sorted((r for r in records if r.get("role") == role
+                       and dt.datetime.fromisoformat(r["started"]) >= since),
+                      key=lambda r: r["started"])
+        outcomes: dict = {}
+        for r in mine:
+            key = r.get("subtype") or ("ok" if r.get("exit_code") == 0 else "failed")
+            outcomes[key] = outcomes.get(key, 0) + 1
+        roles[role] = {
+            "passes_7d": week.get(role, {}).get("passes", 0),
+            "usd_7d": round(week.get(role, {}).get("usd", 0.0), 2),
+            "usd_24h": round(day.get(role, {}).get("usd", 0.0), 2),
+            "minutes_7d": round(week.get(role, {}).get("minutes", 0.0), 1),
+            "outcomes_7d": outcomes,
+            "status": (state.get(role) or {}).get("status", "never run"),
+            "latest": [{"started": r["started"],
+                        "result": (r.get("result") or "")[:DIGEST_CHARS]}
+                       for r in mine[-DIGEST_RESULTS:]],
+        }
+    return {"generated": now.isoformat(timespec="minutes"), "days": DIGEST_DAYS,
+            "daily_budget_usd": dict(DAILY_BUDGET_USD), "roles": roles}
 
 
 def parse_models(spec: str) -> dict:
@@ -831,6 +870,12 @@ class Supervisor:
                 return "failed", 0
             payload = agent_settings("{}")
         settings_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        if role == "talent":
+            # .agent-logs is gitignored, so the digest never lands in a commit.
+            (wt / ".agent-logs").mkdir(exist_ok=True)
+            (wt / ".agent-logs" / "talent-digest.json").write_text(json.dumps(
+                talent_digest(load_records(LOGS), self.load_state(), dt.datetime.now()),
+                indent=2, ensure_ascii=False), encoding="utf-8")
 
         cmd = [self.claude, "-p", f"/{role}-loop {SUPERVISOR_NOTE}", "--model", self.models[role],
                "--output-format", "json", "--permission-mode", "auto",
@@ -1385,7 +1430,7 @@ def main() -> None:
     ap.add_argument("--worktrees", type=Path, default=DEFAULT_WORKTREES)
     ap.add_argument("--model", default=None,
                     help=f"model for every role without its own default (default: ${MODEL_ENV}, "
-                         f"else {DEFAULT_MODEL}; the playtester uses {ROLE_MODEL['playtester']})")
+                         f"else {DEFAULT_MODEL}; the playtester and talent use {ROLE_MODEL['playtester']})")
     ap.add_argument("--models", default="",
                     help="models per role, e.g. playtester=opus,critic=sonnet (overrides --model)")
     ap.add_argument("--roles", default=",".join(ROLES),

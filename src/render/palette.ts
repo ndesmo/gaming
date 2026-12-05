@@ -35,7 +35,6 @@ export const PALETTE = {
 
   wood: 0x8a6440,
   woodDark: 0x5a3f28,
-  thatch: 0x9a7a48,
   stone: 0x8b867b,
   stoneCarve: 0xb7d0e8,
 
@@ -49,9 +48,10 @@ export const PALETTE = {
   tunic: 0x4a5a70,
   tunicDark: 0x323d4c,
   hair: 0x4a3020,
-  keeperCoat: 0x8c3f2e,
-  keeperHair: 0xc9873c,
-  ledger: 0x3b2b24,
+  // The keeper: undyed oatmeal wool and a peat-brown hood, a grown working figure (not a child).
+  keeperCoat: 0xb3a27e,
+  keeperHood: 0x765a42,
+  brass: 0xc4a04e,
   briar: 0x2f2a22,
   briarThorn: 0x5b4632,
   briarEye: 0xffa23a,
