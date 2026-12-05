@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { Region } from '../../src/content/schema';
-import { groundColorField } from '../../src/world/ground';
+import { GROUND_DETAIL, groundColorField } from '../../src/world/ground';
 import { makeTerrain } from '../../src/world/terrain';
 import { PALETTE } from '../../src/render/palette';
 
@@ -33,8 +33,8 @@ describe('ground colour', () => {
     expect(Math.abs(mean - base) / base).toBeLessThan(0.06);
     // The variety must be large enough to see, not just present (critic on #81). Measured as
     // display (sRGB) hue over open grass above the low earthen margin. The previous version of
-    // this change, whose patches could not be seen in the captures, measured p10 67°, p25 73°,
-    // p90 95°; this one measures p10 49°, p25 53°, p90 94°.
+    // this change, whose patches could not be seen in the captures, measured p10 67 deg, p25 73 deg,
+    // p90 95 deg; this one measures p10 49 deg, p25 53 deg, p90 94 deg.
     const hsl = { h: 0, s: 0, l: 0 };
     const hue = grass
       .filter((s) => terrain.heightAt(s.x, s.z) >= terrain.waterLevel + 0.15)
@@ -58,5 +58,20 @@ describe('ground colour', () => {
       return c.r / c.g;
     });
     expect(Math.max(...ring) - Math.min(...ring)).toBeGreaterThan(0.08);
+  });
+
+  it('breaks up the trodden earth faintly and smoothly, with no steps', () => {
+    // Critic on #81: a +/-15% per-quad term drew a checkerboard. The breakup is now a smooth
+    // per-vertex mottle: subtle, present, and with no jump between neighbouring samples.
+    expect(GROUND_DETAIL).toBeLessThanOrEqual(0.06);
+    const f = groundColorField(glade, terrain.waterLevel);
+    const flat = glade.terrain.flats[0];
+    const l = Array.from({ length: 40 }, (_, i) => {
+      const x = flat.at.x - 2 + i * 0.1;
+      return lum(f(x, flat.at.z, terrain.heightAt(x, flat.at.z), 0, new THREE.Color()));
+    });
+    const mean = l.reduce((a, b) => a + b, 0) / l.length;
+    expect((Math.max(...l) - Math.min(...l)) / mean).toBeGreaterThan(0.01); // it is there
+    for (let i = 1; i < l.length; i++) expect(Math.abs(l[i] - l[i - 1]) / mean).toBeLessThan(0.02); // no steps
   });
 });

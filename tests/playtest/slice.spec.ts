@@ -304,5 +304,5 @@ test('the ground at the start reads as a surface, not one flat fill (#44)', asyn
   // from the start pushes it well past that; its gold must not come from darkening the frame.
   expect(rg).toBeGreaterThan(1.15);
   expect(m.lower.lum).toBeGreaterThan(78); // main 83.2
-  expect(errors).toEqual([]); // the ground shader compiles
+  expect(errors).toEqual([]);
 });

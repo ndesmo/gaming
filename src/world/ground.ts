@@ -2,9 +2,9 @@
  * Ground colour: what the clearing floor looks like before light touches it. Two layers:
  * - per-vertex (CPU, deterministic): broad patches of dry straw and damp cool grass, worn earth
  *   with ragged edges that varies between light and dark soil, rock on steep slopes;
- * - per-facet (GPU): each flat-shaded triangle gets one faint brightness offset, hashed from a
- *   vertex position, so the breakup follows the shapes (ART_DIRECTION pillar 6) instead of
- *   drifting across them as haze.
+ * - fine breakup (also per vertex): a faint brightness mottle from value noise a few metres
+ *   across, so it follows the land rather than the mesh grid (an earlier per-facet shader term
+ *   drew the quads as a checkerboard; critic on #81).
  * All hues come from the palette; noise only chooses between them.
  */
 import * as THREE from 'three';
@@ -12,14 +12,17 @@ import type { RegionDef } from '../content/schema';
 import { PALETTE } from '../render/palette';
 import { valueNoise } from './terrain';
 
-/** Ground breakup amplitude: the per-pixel term multiplies albedo by 1 ± this. */
-export const GROUND_DETAIL = 0.15;
+/** Fine breakup amplitude: albedo is multiplied by 1 +/- this. Subtle by design (#44). */
+export const GROUND_DETAIL = 0.05;
+/** Fine breakup scale in metres: about two terrain vertices (1.43 m apart) per noise cell. */
+export const GROUND_DETAIL_SCALE = 2.7;
 
 export function groundColorField(def: RegionDef, waterLevel: number) {
   const tint = valueNoise(def.seed ^ 0x5151);
   const patch = valueNoise(def.seed ^ 0x7a11);
   const edge = valueNoise(def.seed ^ 0x3e9d);
   const soil = valueNoise(def.seed ^ 0x2c07);
+  const detail = valueNoise(def.seed ^ 0x6d2b);
   const c = (n: number) => new THREE.Color(n);
   const cGrass = c(PALETTE.grass), cLight = c(PALETTE.grassLight), cDry = c(PALETTE.grassDry), cDamp = c(PALETTE.grassDamp);
   const cEarth = c(PALETTE.earth), cEarthDark = c(PALETTE.earthDark), cEarthDust = c(PALETTE.earthDust), cRock = c(PALETTE.rock), cMoss = c(PALETTE.moss);
@@ -50,38 +53,12 @@ export function groundColorField(def: RegionDef, waterLevel: number) {
     if (slope > 0.55) out.lerp(cRock, Math.min(1, (slope - 0.55) * 2.5));
     else if (slope > 0.35) out.lerp(cMoss, 0.4);
     if (y < waterLevel + 0.15) out.lerp(tmpEarth, 0.7);
-    return out;
+    // Fine mottle, offset so its lattice does not line up with the mesh grid.
+    return out.multiplyScalar(1 + GROUND_DETAIL * detail(x / GROUND_DETAIL_SCALE + 0.37, z / GROUND_DETAIL_SCALE + 0.61));
   };
 }
 
-/** The terrain material: vertex colours plus the per-facet breakup. */
+/** The terrain material: vertex colours, flat-shaded, no shader patch. */
 export function groundMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, flatShading: true });
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.groundDetail = { value: GROUND_DETAIL };
-    // One value per triangle: a flat varying takes the provoking vertex's hash. The hash runs in
-    // the vertex shader (highp) on a wrapped, quantised world position, so it does not band far
-    // from the origin or on mediump fragment hardware.
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform float groundDetail;
-flat varying float vFacet;
-float gHash(vec2 p) { p = mod(floor(p * 4.0), 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`,
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-vFacet = 1.0 + groundDetail * (gHash((modelMatrix * vec4(transformed, 1.0)).xz) * 2.0 - 1.0);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-flat varying float vFacet;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  diffuseColor.rgb *= vFacet;`);
-  };
-  // Bump this key by hand whenever the shader text above changes, or three reuses the old program.
-  m.customProgramCacheKey = () => 'ground-v2';
-  return m;
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, flatShading: true });
 }
