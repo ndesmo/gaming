@@ -36,7 +36,17 @@ export class Audio {
   private hushed = false;
   get isHushed(): boolean { return this.hushed; }
 
-  setVolume(v: number): void { this.volume = v; if (this.master && !this.hushed) this.master.gain.value = v; }
+  /** The master gain right now, or null before the first gesture. For tests. */
+  get gain(): number | null { return this.master ? this.master.gain.value : null; }
+
+  setVolume(v: number): void {
+    this.volume = v;
+    if (!this.master || !this.ctx || this.hushed) return;
+    // A fade back from `hush` may still be scheduled: cancel it, or it ends on the old volume.
+    const g = this.master.gain;
+    g.cancelScheduledValues(this.ctx.currentTime);
+    g.setValueAtTime(v, this.ctx.currentTime);
+  }
 
   /** Fade everything out (or back) while the game is held, e.g. a phone turned upright. */
   hush(on: boolean): void {

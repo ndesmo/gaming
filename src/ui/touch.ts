@@ -143,6 +143,9 @@ export class TouchControls {
     const on = !!this.upright?.matches && document.body.classList.contains('touch');
     if (on !== this.wasUpright) {
       this.wasUpright = on;
+      // Turning the phone means letting go: drop the stick and any held button now, rather than
+      // trust every browser to deliver the lift to a canvas the hint now covers.
+      if (on) this.reset();
       document.body.classList.toggle('upright', on);
       clearTimeout(this.announce);
       this.hint.textContent = '';

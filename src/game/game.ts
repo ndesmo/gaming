@@ -769,6 +769,8 @@ export class Game {
       dialogue: c && this.mode === 'dialogue' ? { speaker: c.line.speaker, text: c.line.text, index: c.index, of: c.lines.length, revealed: Math.floor(c.revealed) } : null,
       cutscene: this.cutscene ? this.cutscene.def.id : null,
       hushed: this.audio.isHushed,
+      gain: this.audio.gain === null ? null : round(this.audio.gain),
+      volume: this.audio.volume,
       prompt: this.prompt,
       render: { calls: this.stage.renderer.info.render.calls, triangles: this.stage.renderer.info.render.triangles, geometries: this.stage.renderer.info.memory.geometries, textures: this.stage.renderer.info.memory.textures },
     };

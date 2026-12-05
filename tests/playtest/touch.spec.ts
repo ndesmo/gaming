@@ -345,6 +345,11 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   await expect(page.getByRole('status')).toHaveText(/Turn your phone/);
   expect(s.mode, 'paused while upright').toBe('paused');
   expect(s.hushed, 'sound fades while upright').toBe(true);
+  // The fade itself, not just the flag: the master gain reaches silence once its 0.3 s ramp ends.
+  await page.waitForTimeout(450);
+  s = await step(page, 1);
+  expect(s.gain, 'audio started by the wake tap').not.toBeNull();
+  expect(s.gain, 'silent under the hint').toBeLessThan(0.01);
   await page.screenshot({ path: test.info().outputPath('touch-portrait-hint.png') });
 
   // Back on its side: the hint goes, the pause menu waits, Resume plays on.
@@ -353,6 +358,11 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   expect(await hintShown()).toBe(false);
   expect(s.mode).toBe('paused');
   expect(s.hushed, 'sound back on its side').toBe(false);
+  // The canvas needs real time to recover from the resize (see the HUD frame below).
+  await step(page, 60);
+  await page.waitForTimeout(450);
+  s = await step(page, 2);
+  expect(s.gain!, 'back at the set volume').toBeCloseTo(s.volume, 2);
   await page.screenshot({ path: test.info().outputPath('touch-menu-landscape.png') });
   await page.getByRole('button', { name: 'Resume' }).scrollIntoViewIfNeeded();
   const resume = (await page.getByRole('button', { name: 'Resume' }).boundingBox())!;
@@ -459,4 +469,40 @@ test('held upright during the ending: the cutscene waits under the hint and play
   s = await step(page, 1500);
   expect(s.mode).toBe('ended');
   expect(errors).toEqual([]);
+});
+
+test('turned upright with a thumb on the stick: the stick lets go at once, and the player does not walk on', async ({ page }) => {
+  await open(page);
+  const cdp = await page.context().newCDPSession(page);
+  await page.touchscreen.tap(600, 200);
+  let s = await step(page, 2);
+  expect(s.mode).toBe('play');
+
+  // Thumb down on the left and pushed forward: walking.
+  await touch(cdp, 'touchStart', [{ x: 200, y: 260 }]);
+  await touch(cdp, 'touchMove', [{ x: 200, y: 190 }]);
+  const before = await step(page, 1);
+  s = await step(page, 20);
+  expect(Math.hypot(s.player.x - before.player.x, s.player.z - before.player.z), 'walking').toBeGreaterThan(0.5);
+
+  // Turned upright with the thumb still down: the stick is dropped now, not when the lift arrives.
+  await page.setViewportSize({ width: 390, height: 844 });
+  s = await step(page, 2);
+  expect(s.mode).toBe('paused');
+  expect(await page.locator('.stick.on').count(), 'stick released on turning').toBe(0);
+  // The same thumb sliding on, over the hint, moves nothing.
+  await touch(cdp, 'touchMove', [{ x: 120, y: 140 }]);
+  expect(await page.locator('.stick.on').count()).toBe(0);
+
+  // Back on its side and resumed while that thumb is still down: the player stands still.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await step(page, 2);
+  await page.keyboard.press('Escape');
+  s = await step(page, 2);
+  expect(s.mode, 'resumed').toBe('play');
+  s = await step(page, 15); // the stride paused mid-step settles
+  const at = s.player;
+  s = await step(page, 30);
+  expect(Math.hypot(s.player.x - at.x, s.player.z - at.z), 'no walking on after resume').toBeLessThan(0.05);
+  await touch(cdp, 'touchEnd', []);
 });

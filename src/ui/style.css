@@ -66,6 +66,7 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .menu .row { display: flex; justify-content: space-between; align-items: center; margin: 0.55em 0; gap: 1em; }
 .menu .controls { margin: 1.2em 0; font-size: 0.82em; color: var(--ink-dim); line-height: 1.6; }
 .menu button { font: inherit; color: #1a140c; background: var(--amber); border: none; padding: 0.5em 1.4em; border-radius: 3px; cursor: pointer; margin-right: 0.6em; }
+.menu input { accent-color: var(--amber); }
 .menu button.secondary { background: transparent; color: var(--ink-dim); border: 1px solid var(--edge); }
 .menu button:focus-visible, .menu input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
