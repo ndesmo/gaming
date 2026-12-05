@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e0d12; col
 body.loaded #loading { opacity: 0; pointer-events: none; }
 
 .hud { position: absolute; inset: 0; font-size: calc(18px * var(--text-scale)); }
-.shield { position: absolute; top: 20px; left: 24px; width: 44px; height: 52px; filter: drop-shadow(0 1px 2px #000a); transition: opacity .3s; }
+.shield { position: absolute; top: calc(20px + env(safe-area-inset-top)); left: calc(24px + env(safe-area-inset-left)); width: 44px; height: 52px; filter: drop-shadow(0 1px 2px #000a); transition: opacity .3s; }
 .shield svg { width: 100%; height: 100%; display: block; }
 .shield .q.whole { fill: #e9dfc6; }
 .shield .q.lost { fill: #2b2a2e; fill-opacity: .55; }
@@ -30,10 +30,10 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .shield .rim { fill: none; stroke: var(--rim); stroke-width: 2.4; stroke-linejoin: round; }
 .hud[data-mode="title"] .shield, .hud[data-mode="cutscene"] .shield, .hud[data-mode="ended"] .shield { opacity: 0; }
 
-.prompt { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); padding: 0.45em 1.1em; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; opacity: 0; transition: opacity 0.2s; letter-spacing: 0.04em; }
+.prompt { position: absolute; bottom: calc(12% + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 0.45em 1.1em; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; opacity: 0; transition: opacity 0.2s; letter-spacing: 0.04em; }
 .prompt.show { opacity: 1; }
 
-.dialogue { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); width: min(780px, 88vw); min-height: 4.6em; padding: 1em 1.4em 1.2em; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; opacity: 0; transition: opacity 0.18s; line-height: 1.45; }
+.dialogue { position: absolute; left: 50%; bottom: calc(6% + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(780px, calc(88vw - env(safe-area-inset-left) - env(safe-area-inset-right))); min-height: 4.6em; padding: 1em 1.4em 1.2em; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; opacity: 0; transition: opacity 0.18s; line-height: 1.45; }
 .dialogue.show { opacity: 1; }
 .dialogue .speaker { font-variant: small-caps; letter-spacing: 0.08em; margin-bottom: 0.3em; font-size: 0.95em; }
 .dialogue .text { font-size: 1.08em; }
@@ -41,7 +41,7 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .dialogue.done .more { opacity: 1; animation: bob 1s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(3px); } }
 
-.subtitle { position: absolute; bottom: 9%; left: 50%; transform: translateX(-50%); max-width: 80vw; text-align: center; font-size: 1.25em; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.4s; font-style: italic; }
+.subtitle { position: absolute; bottom: calc(9% + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(80vw - env(safe-area-inset-left) - env(safe-area-inset-right)); text-align: center; font-size: 1.25em; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.4s; font-style: italic; }
 .subtitle.show { opacity: 1; }
 .subtitle .who { font-style: normal; font-variant: small-caps; margin-right: 0.6em; letter-spacing: 0.06em; }
 
@@ -60,7 +60,7 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .reticle.show { opacity: 1; }
 .reticle::before { content: ""; position: absolute; left: -9px; top: -18px; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 12px solid var(--amber); filter: drop-shadow(0 0 3px #000); animation: bob 0.8s ease-in-out infinite; }
 
-.menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw); padding: 1.6em 2em; background: rgba(14, 13, 18, 0.92); border: 1px solid var(--edge); border-radius: 4px; display: none; pointer-events: auto; }
+.menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw); max-height: calc(100% - 2em - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; box-sizing: border-box; padding: 1.6em 2em; background: rgba(14, 13, 18, 0.92); border: 1px solid var(--edge); border-radius: 4px; display: none; pointer-events: auto; }
 .menu.show { display: block; }
 .menu h2 { margin: 0 0 0.8em; font-weight: normal; letter-spacing: 0.2em; font-variant: small-caps; color: var(--amber); }
 .menu .row { display: flex; justify-content: space-between; align-items: center; margin: 0.55em 0; gap: 1em; }
@@ -99,6 +99,13 @@ body.touch .hud[data-mode="play"] .touch-controls { display: block; }
 .tbtn.act.on { display: block; }
 .tbtn.act.busy { opacity: 0.45; }
 body.touch .prompt { display: none; }
+/* The key list means nothing to a thumb, and on a phone on its side it pushes Resume off the screen. */
+body.touch .menu .controls { display: none; }
+/* A phone held upright (issue #94): too narrow to play; ask for landscape over everything. */
+.turn-hint { display: none; position: absolute; inset: 0; z-index: 10; place-items: center; padding: 2em calc(2em + env(safe-area-inset-right)) calc(2em + env(safe-area-inset-bottom)) calc(2em + env(safe-area-inset-left));
+  text-align: center; font-size: calc(20px * var(--text-scale)); letter-spacing: 0.06em; color: var(--ink); background: #0e0d12; text-wrap: balance; pointer-events: auto; }
+.turn-hint::before { content: ""; display: block; width: 34px; height: 58px; margin: 0 auto 1.2em; border: 2px solid var(--rim); border-radius: 7px; transform: rotate(-90deg); }
+@media (orientation: portrait) { body.touch .turn-hint { display: grid; align-content: center; } }
 body.touch .hud[data-mode="title"] .card::after { content: "tap to wake"; }
 
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }

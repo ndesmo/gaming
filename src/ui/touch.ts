@@ -13,6 +13,9 @@
  *   touch that lifts (not one the browser cancels) wakes the game: a resting or drifting thumb
  *   must not be ignored at the very first moment.
  *
+ * - Held upright, the view is too narrow to play: a hint asks to turn the phone, and the game
+ *   pauses (issue #94). Landscape plays.
+ *
  * The layout is on from the start on a device whose only pointer is coarse (a phone), so the title
  * says "tap to wake" before the first tap; elsewhere it appears on the first touch. It follows the
  * device used last: a key press or mouse use hides it (`body.touch`, styled in style.css).
@@ -67,6 +70,7 @@ export class TouchControls {
   private act: HTMLButtonElement;
   private actLabel: string | null = null;
   private actReady = true;
+  private upright: MediaQueryList | null;
 
   /**
    * `onGesture` runs synchronously inside the lift and button-press handlers: WebKit on iOS starts
@@ -87,6 +91,12 @@ export class TouchControls {
     this.root.appendChild(this.base);
     for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
     this.act = this.button('interact', '', 'act');
+    const hint = document.createElement('div');
+    hint.className = 'turn-hint';
+    hint.setAttribute('role', 'status');
+    hint.textContent = 'Turn your phone on its side to play';
+    parent.appendChild(hint);
+    this.upright = window.matchMedia?.('(orientation: portrait)') ?? null;
 
     if (window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) this.show(true);
     // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
@@ -113,6 +123,11 @@ export class TouchControls {
     for (const b of this.root.querySelectorAll('.tbtn.held')) b.classList.remove('held');
     this.input.clearTouch();
   };
+
+  /** A phone held upright while the touch layout is on: the hint shows, and play should pause. */
+  isUpright(): boolean {
+    return !!this.upright?.matches && document.body.classList.contains('touch');
+  }
 
   private show(on: boolean): void {
     document.body.classList.toggle('touch', on);

@@ -237,6 +237,8 @@ export class Game {
   private tick(dt: number): void {
     const input = this.input.sample(dt);
     if (input.pressed.pause && (this.mode === 'play' || this.mode === 'paused')) { this.togglePause(); return; }
+    // Turned upright mid-play: stop the world while the player cannot see it (issue #94).
+    if (this.mode === 'play' && this.touch.isUpright()) { this.togglePause(); return; }
     switch (this.mode) {
       case 'title':
         if (input.pressed.attack || input.pressed.interact || input.pressed.skip || input.pressed.dodge || input.tap) this.startPlay();

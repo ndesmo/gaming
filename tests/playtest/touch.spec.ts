@@ -328,3 +328,48 @@ test('the action button at the largest text on a small phone: whole words, clear
   await expect(act).not.toHaveClass(/busy/);
   expect(errors).toEqual([]);
 });
+
+test('held upright: a hint asks to turn the phone and play pauses; on its side, nothing sits under the notch', async ({ page }) => {
+  await open(page);
+  const cdp = await page.context().newCDPSession(page);
+  const hintShown = () => page.evaluate(() => getComputedStyle(document.querySelector('.turn-hint')!).display !== 'none');
+  expect(await hintShown(), 'landscape: no hint').toBe(false);
+  await page.touchscreen.tap(600, 200);
+  let s = await step(page, 2);
+  expect(s.mode).toBe('play');
+
+  // Turned upright mid-play: the hint covers the view and the world stops.
+  await page.setViewportSize({ width: 390, height: 844 });
+  s = await step(page, 2);
+  expect(await hintShown(), 'portrait: hint').toBe(true);
+  await expect(page.getByRole('status')).toHaveText(/Turn your phone/);
+  expect(s.mode, 'paused while upright').toBe('paused');
+  await page.screenshot({ path: test.info().outputPath('touch-portrait-hint.png') });
+
+  // Back on its side: the hint goes, the pause menu waits, Resume plays on.
+  await page.setViewportSize({ width: 844, height: 390 });
+  s = await step(page, 2);
+  expect(await hintShown()).toBe(false);
+  expect(s.mode).toBe('paused');
+  await page.screenshot({ path: test.info().outputPath('touch-menu-landscape.png') });
+  await page.getByRole('button', { name: 'Resume' }).scrollIntoViewIfNeeded();
+  const resume = (await page.getByRole('button', { name: 'Resume' }).boundingBox())!;
+  await page.touchscreen.tap(resume.x + resume.width / 2, resume.y + resume.height / 2);
+  s = await step(page, 2);
+  expect(s.mode, 'resumed in landscape').toBe('play');
+
+  // A notch on the left and a home bar below (an iPhone on its side): every HUD edge element
+  // keeps clear of the insets.
+  const inset = { top: 0, left: 47, right: 47, bottom: 21 };
+  await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: inset } as never);
+  const vw = 844, vh = 390;
+  await page.evaluate(() => (window as any).__game.step(2));
+  const shield = (await page.locator('.shield').boundingBox())!;
+  expect(shield.x, 'shield clear of the notch').toBeGreaterThanOrEqual(inset.left);
+  for (const sel of ['.tbtn.strike', '.tbtn.guard', '.tbtn.roll', '.tbtn.pause']) {
+    const b = (await page.locator(sel).boundingBox())!;
+    expect(b.x + b.width, `${sel} clear of the right inset`).toBeLessThanOrEqual(vw - inset.right);
+    expect(b.y + b.height, `${sel} clear of the home bar`).toBeLessThanOrEqual(vh - inset.bottom);
+  }
+  await page.screenshot({ path: test.info().outputPath('touch-hud-safe-areas.png') });
+});
