@@ -42,10 +42,9 @@ export const PALETTE = {
   tunicDark: 0x323d4c,
   hair: 0x4a3020,
   // The keeper: undyed oatmeal wool and a peat-brown hood, a grown working figure (not a child).
-  keeperCoat: 0x9c9077,
-  keeperHood: 0x4f4334,
+  keeperCoat: 0xb3a27e,
+  keeperHood: 0x765a42,
   brass: 0xc4a04e,
-  hoodShade: 0x1d1813,
   briar: 0x2f2a22,
   briarThorn: 0x5b4632,
   briarEye: 0xffa23a,

@@ -74,12 +74,18 @@ export function makeChild(look: ChildLook): ChildRig {
   head.position.set(0, 1.2, 0);
   head.add(part(new THREE.IcosahedronGeometry(0.21, 1), skin, 0, 0.1, 0));
   if (look.hood) {
-    // A hood, not hair: one deep cowl whose point is pulled back and down behind the head (no
-    // hair falls like that), a shadowed face opening, and a capelet over the shoulders (below).
-    const cowl = part(new THREE.ConeGeometry(0.37, 0.68, 8, 1, true), hair, 0, 0.2, -0.05);
-    cowl.rotation.x = -0.62;
+    // A hood, not hair and not a hat: a rounded cowl that wraps the head and falls below the chin,
+    // open only at the face (+z is the front), with its tail (a liripipe) hanging down the back,
+    // below the crown. A capelet covers the shoulders (below).
+    const gap = 1.0;                             // half-width of the face opening, radians
+    const cowl = part(new THREE.SphereGeometry(0.28, 12, 8, Math.PI / 2 + gap, Math.PI * 2 - 2 * gap, 0, Math.PI * 0.78), hair, 0, 0.11, -0.01);
+    cowl.material = (cowl.material as THREE.MeshStandardMaterial).clone();
+    (cowl.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;   // the inside shows at the face
+    materials.push(cowl.material as THREE.MeshStandardMaterial);
     head.add(cowl);
-    head.add(part(new THREE.CircleGeometry(0.19, 10), m(PALETTE.hoodShade), 0, 0.08, 0.13)); // shadowed face opening
+    const tail = part(new THREE.ConeGeometry(0.11, 0.5, 6), hair, 0, 0.0, -0.31);
+    tail.rotation.x = Math.PI + 0.45;            // apex down and a little out from the back
+    head.add(tail);
   } else {
     const cap = part(new THREE.SphereGeometry(0.225, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.13, -0.02);
     cap.rotation.x = -0.25;
@@ -114,17 +120,21 @@ export function makeChild(look: ChildLook): ChildRig {
   }
   if (look.hood) {
     // The hood's capelet: drapes from the neck over the shoulders and upper arms.
-    body.add(part(new THREE.CylinderGeometry(0.17, 0.4, 0.36, 8), hair, 0, 1.0, 0));
+    body.add(part(new THREE.CylinderGeometry(0.26, 0.47, 0.42, 8), hair, 0, 1.0, 0));
   }
   if (look.keys) {
     // Worn on the hip, where the approach path sees it, in warm brass so it reads against the coat.
     const brass = m(PALETTE.brass);
-    const ring = part(new THREE.TorusGeometry(0.1, 0.02, 5, 12), brass, 0.31, 0.6, 0.02);
+    // A small ring at the hip edge with three keys fanned below it, each separate.
+    const ring = part(new THREE.TorusGeometry(0.055, 0.013, 5, 12), brass, 0.37, 0.64, 0);
     ring.rotation.y = Math.PI / 2;
     body.add(ring);
     for (let i = 0; i < 3; i++) {
-      const key = part(new THREE.BoxGeometry(0.035, 0.17, 0.05), brass, 0.33, 0.45, -0.06 + i * 0.06);
-      key.rotation.x = (i - 1) * 0.25;
+      const key = new THREE.Group();
+      key.position.set(0.38, 0.6, 0);
+      key.rotation.x = (i - 1) * 0.45;
+      key.add(part(new THREE.BoxGeometry(0.022, 0.12, 0.022), brass, 0, -0.07, 0));        // shank
+      key.add(part(new THREE.BoxGeometry(0.022, 0.03, 0.045), brass, 0, -0.12, 0.015));    // bit
       body.add(key);
     }
   }

@@ -112,7 +112,7 @@ export class Game {
     keeperRig.root.rotation.y = keeperDef.yaw;
     keeperRig.root.scale.setScalar(KEEPER_SCALE);
     this.stage.scene.add(keeperRig.root);
-    this.physics.addCylinder({ x: keeperDef.at.x, y: keeperRig.root.position.y + 1.0, z: keeperDef.at.z }, 1.0, 0.35);
+    this.physics.addCylinder({ x: keeperDef.at.x, y: keeperRig.root.position.y + 1.0, z: keeperDef.at.z }, 1.0, 0.55);   // the scaled coat hem
     this.keeper = { def: keeperDef, rig: keeperRig };
 
     this.lanternLight = new THREE.PointLight(PALETTE.lanternLight, 9, 15, 1.6);
