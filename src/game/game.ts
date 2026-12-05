@@ -90,6 +90,8 @@ export class Game {
   private prompt: string | null = null;
   /** What the interaction in reach does, without a key ("Take the lantern"); the touch button's label. */
   private promptLabel: string | null = null;
+  /** Whether the interaction in reach can be used now (not mid-roll, -strike or -stagger). */
+  private promptReady = false;
 
   constructor(private opts: GameOptions) {
     const region = Object.values(opts.content.regions)[0];
@@ -409,8 +411,11 @@ export class Game {
     if (!action) {
       for (const sec of reg.secrets) if (near(sec.at, sec.radius)) { label = 'Look closer'; action = () => this.startDialogue(sec.dialogue); }
     }
-    this.promptLabel = can && label ? label : null;
-    this.prompt = this.promptLabel ? `E  ${this.promptLabel}` : null;
+    // The touch button keeps its label through a roll or strike (dimmed, not gone) so a large target
+    // beside the combat buttons does not blink; the keyed prompt only shows when it can be used.
+    this.promptLabel = label;
+    this.promptReady = can;
+    this.prompt = can && label ? `E  ${label}` : null;
     if (can && action && input.pressed.interact) action();
   }
 
@@ -615,7 +620,7 @@ export class Game {
     // HUD
     this.hud.setHealth(p.health, p.maxHealth, p.ward);
     this.hud.setPrompt(this.mode === 'play' ? this.prompt : null);
-    this.touch.setAction(this.mode === 'play' ? this.promptLabel : null);
+    this.touch.setAction(this.mode === 'play' ? this.promptLabel : null, this.promptReady);
     const c = this.conversation;
     if (this.mode === 'dialogue' && c) this.hud.setDialogue(this.opts.content.speakers[c.line.speaker] ?? { name: c.line.speaker, color: '#ffffff' }, c.line.text.slice(0, Math.floor(c.revealed)), c.fullyShown);
     else this.hud.setDialogue(null, '', true);

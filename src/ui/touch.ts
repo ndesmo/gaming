@@ -66,6 +66,7 @@ export class TouchControls {
   private origin: Pt = { x: 0, y: 0 };
   private act: HTMLButtonElement;
   private actLabel: string | null = null;
+  private actReady = true;
 
   /**
    * `onGesture` runs synchronously inside the lift and button-press handlers: WebKit on iOS starts
@@ -118,14 +119,18 @@ export class TouchControls {
   }
 
   /**
-   * What the action button says, or null to hide it. Called every frame; touches the DOM only
-   * when the label changes.
+   * What the action button says, or null to hide it; `ready` false dims it while the player is
+   * busy (a press then does nothing: the game gates `interact` the same way). Called every frame;
+   * touches the DOM only when something changes.
    */
-  setAction(label: string | null): void {
+  setAction(label: string | null, ready = true): void {
+    if (ready !== this.actReady) {
+      this.actReady = ready;
+      this.act.classList.toggle('busy', !ready);
+    }
     if (label === this.actLabel) return;
     this.actLabel = label;
     this.act.textContent = label ?? '';
-    this.act.setAttribute('aria-label', label ?? '');
     this.act.classList.toggle('on', !!label);
   }
 

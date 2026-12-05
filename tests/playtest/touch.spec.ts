@@ -11,6 +11,10 @@ type P = { x: number; y: number; id?: number };
 const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', pts: P[]) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i })) });
 
+type Box = { x: number; y: number; width: number; height: number };
+/** Clear space between two boxes (negative when they overlap). */
+const gap = (a: Box, b: Box) => Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), b.y - (a.y + a.height), a.y - (b.y + b.height));
+
 async function centre(page: Page, sel: string): Promise<P> {
   const b = await page.locator(sel).boundingBox();
   expect(b, sel).not.toBeNull();
@@ -255,9 +259,7 @@ test('by touch: Talk opens dialogue, taps advance it and skip a cutscene, and a 
   expect(await page.locator('.prompt').isVisible(), 'no keyed prompt on touch').toBe(false);
   const ab = (await act.boundingBox())!;
   expect(Math.min(ab.width, ab.height), 'action is a 48 px target').toBeGreaterThanOrEqual(48);
-  const [gb, rb] = [await box('.tbtn.guard'), await box('.tbtn.roll')];
-  expect(gb.y - (ab.y + ab.height), 'gap act / guard').toBeGreaterThanOrEqual(24);
-  expect(rb.x - (ab.x + ab.width), 'gap act | roll').toBeGreaterThanOrEqual(24);
+  for (const n of ['guard', 'roll', 'strike']) expect(gap(ab, await box(`.tbtn.${n}`)), `gap act / ${n}`).toBeGreaterThanOrEqual(24);
   await page.screenshot({ path: test.info().outputPath('touch-act-talk.png') });
   await page.touchscreen.tap(ab.x + ab.width / 2, ab.y + ab.height / 2);
   s = await step(page, 2);
@@ -291,5 +293,38 @@ test('by touch: Talk opens dialogue, taps advance it and skip a cutscene, and a 
   await page.touchscreen.tap(600, 200);
   s = await step(page, 5);
   expect(s.mode, 'a tap skipped the cutscene').not.toBe('cutscene');
+  expect(errors).toEqual([]);
+});
+
+test('the action button at the largest text on a small phone: whole words, clear of the stick, dimmed mid-roll', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  const errors = await open(page);
+  await page.touchscreen.tap(500, 200);
+  expect((await step(page, 2)).mode).toBe('play');
+  // The Text size option at its maximum (what applyOptions does with textScale 1.6).
+  await page.evaluate(() => (document.querySelector('.hud') as HTMLElement).style.setProperty('--text-scale', '1.6'));
+  await checkpoint(page, { at: [-20.8, 32.4] });
+  await face(page, -20, 31);
+  await page.touchscreen.tap(500, 120);
+  await step(page, 2);
+  const act = page.locator('.tbtn.act');
+  await expect(act).toHaveText(/^Talk to /);
+  const fits = await act.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight);
+  expect(fits, 'the whole label shows, nothing cut off').toBe(true);
+  const ab = (await act.boundingBox())!;
+  expect(ab.x, 'the button stays out of the stick half').toBeGreaterThanOrEqual(667 / 2);
+  expect(ab.y, 'and on screen').toBeGreaterThanOrEqual(0);
+  for (const n of ['guard', 'roll', 'strike']) expect(gap(ab, (await page.locator(`.tbtn.${n}`).boundingBox())!), `gap act / ${n}`).toBeGreaterThanOrEqual(24);
+  await page.screenshot({ path: test.info().outputPath('touch-act-large-text.png') });
+
+  // Mid-roll the button stays, dimmed, rather than blinking out; it is lit again after.
+  const roll = await centre(page, '.tbtn.roll');
+  await page.touchscreen.tap(roll.x, roll.y);
+  const s = await step(page, 2);
+  expect(s.player.state).toBe('dodge');
+  await expect(act).toBeVisible();
+  await expect(act).toHaveClass(/busy/);
+  await step(page, 60);
+  await expect(act).not.toHaveClass(/busy/);
   expect(errors).toEqual([]);
 });
