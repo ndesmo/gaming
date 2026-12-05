@@ -234,15 +234,39 @@ class PathsFromGit(unittest.TestCase):
         return sorted(f["path"] for f in m.changed_files(self.REF, sha))
 
     def test_a_change_with_bytes_that_are_not_utf8_still_compares(self):
+        # Latin-1 text, not binary: git must treat it as text for the raw byte to reach the diff.
         Path("playtests").mkdir()
-        Path("playtests/shot.bin").write_bytes(b"temp 20\xb0C\n" * 50)   # Latin-1 degree sign
+        Path("playtests/notes.txt").write_bytes(b"temp 20\xb0C\n" * 50)   # Latin-1 degree sign
         reviewed = self.head()
         self.sh("commit", "-q", "--allow-empty", "-m", "rebased, nothing changed")
         moved = self.sh("rev-parse", "HEAD")
         same = m.make_same_change()
         self.assertTrue(same(reviewed, moved))
-        Path("playtests/shot.bin").write_bytes(b"temp 21\xb0C\n" * 50)
+        Path("playtests/notes.txt").write_bytes(b"temp 21\xb0C\n" * 50)
         self.assertFalse(same(reviewed, self.commit("changed")))
+
+    def test_binary_files_that_differ_are_told_apart_by_full_hashes(self):
+        Path("art.bin").write_bytes(b"\0" + b"a" * 100)
+        reviewed = self.head()
+        Path("art.bin").write_bytes(b"\0" + b"b" * 100)
+        changed = self.commit("changed")
+        self.assertNotEqual(m.own_change(reviewed), m.own_change(changed))
+        self.assertIn(self.sh("rev-parse", "HEAD:art.bin"), m.own_change(changed))
+
+    def test_a_file_name_that_is_not_utf8_is_escaped_and_printable(self):
+        # Built with plumbing: a file system may refuse such a name, but a commit can hold it.
+        blob = self.sh("hash-object", "-w", "src/a.ts")
+        tree = subprocess.run(["git", "ls-tree", "-z", "HEAD"], capture_output=True, check=True).stdout
+        tree += b"100644 blob " + blob.encode() + b"\tcaf\xe9.txt\0"
+        new = subprocess.run(["git", "mktree", "-z"], input=tree, capture_output=True, check=True)
+        sha = self.sh("commit-tree", new.stdout.decode().strip(), "-p", "HEAD", "-m", "latin-1 name")
+        self.sh("update-ref", self.REF, sha)
+        self.assertEqual(self.paths(sha), ["caf\\xe9.txt"])
+        p = pr(headRefOid=sha, comments=[review(sha=sha)])
+        m.use_git_files(p, self.REF)
+        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")   # strict, as main() prints
+        print(m.reasons_not(p, BOT, []), [f["path"] for f in p["files"]], file=out)
+        out.flush()
 
     def test_a_rename_out_of_a_protected_folder_shows_the_old_path(self):
         Path("experiments").mkdir()
