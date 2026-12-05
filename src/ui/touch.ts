@@ -61,6 +61,9 @@ const BUTTONS: { action: Action; label: string; cls: string }[] = [
 
 interface Finger { id: number; start: Pt; t0: number; moved: boolean; last: Pt; role: 'stick' | 'look' }
 
+/** A phone, not a tablet, held upright: kept in step with the `.turn-hint` media query in style.css. */
+const UPRIGHT = '(orientation: portrait) and (max-width: 600px)';
+
 export class TouchControls {
   readonly root: HTMLElement;
   private base: HTMLElement;
@@ -96,7 +99,7 @@ export class TouchControls {
     hint.setAttribute('role', 'status');
     hint.textContent = 'Turn your phone on its side to play';
     parent.appendChild(hint);
-    this.upright = window.matchMedia?.('(orientation: portrait)') ?? null;
+    this.upright = window.matchMedia?.(UPRIGHT) ?? null;
 
     if (window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) this.show(true);
     // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
@@ -124,7 +127,8 @@ export class TouchControls {
     this.input.clearTouch();
   };
 
-  /** A phone held upright while the touch layout is on: the hint shows, and play should pause. */
+  /** A phone held upright while the touch layout is on: the hint shows, play pauses, and a
+   *  cutscene or conversation is held where it is. A tablet upright has room to play. */
   isUpright(): boolean {
     return !!this.upright?.matches && document.body.classList.contains('touch');
   }

@@ -358,18 +358,73 @@ test('held upright: a hint asks to turn the phone and play pauses; on its side, 
   s = await step(page, 2);
   expect(s.mode, 'resumed in landscape').toBe('play');
 
-  // A notch on the left and a home bar below (an iPhone on its side): every HUD edge element
-  // keeps clear of the insets.
-  const inset = { top: 0, left: 47, right: 47, bottom: 21 };
+  // A tablet upright has room to play: no hint, no pause.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  s = await step(page, 2);
+  expect(await hintShown(), 'tablet upright: no hint').toBe(false);
+  expect(s.mode, 'tablet upright: still playing').toBe('play');
+  await page.setViewportSize({ width: 844, height: 390 });
+
+  // A notch on the left, a home bar below and (to exercise the top terms) an inset above: every
+  // HUD edge element keeps clear of the insets.
+  const inset = { top: 14, left: 47, right: 47, bottom: 21 };
   await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: inset } as never);
   const vw = 844, vh = 390;
-  await page.evaluate(() => (window as any).__game.step(2));
-  const shield = (await page.locator('.shield').boundingBox())!;
-  expect(shield.x, 'shield clear of the notch').toBeGreaterThanOrEqual(inset.left);
-  for (const sel of ['.tbtn.strike', '.tbtn.guard', '.tbtn.roll', '.tbtn.pause']) {
-    const b = (await page.locator(sel).boundingBox())!;
-    expect(b.x + b.width, `${sel} clear of the right inset`).toBeLessThanOrEqual(vw - inset.right);
-    expect(b.y + b.height, `${sel} clear of the home bar`).toBeLessThanOrEqual(vh - inset.bottom);
-  }
+  const clear = (b: { x: number; y: number; width: number; height: number }, what: string) => {
+    expect(b.x, `${what} clear of the notch`).toBeGreaterThanOrEqual(inset.left);
+    expect(b.y, `${what} clear of the top inset`).toBeGreaterThanOrEqual(inset.top);
+    expect(b.x + b.width, `${what} clear of the right inset`).toBeLessThanOrEqual(vw - inset.right);
+    expect(b.y + b.height, `${what} clear of the home bar`).toBeLessThanOrEqual(vh - inset.bottom);
+  };
+  await step(page, 2);
+  for (const sel of ['.shield', '.tbtn.strike', '.tbtn.guard', '.tbtn.roll', '.tbtn.pause']) clear((await page.locator(sel).boundingBox())!, sel);
   await page.screenshot({ path: test.info().outputPath('touch-hud-safe-areas.png') });
+
+  // The action button and the dialogue box too, beside the keeper.
+  await checkpoint(page, { at: [-20.8, 32.4] });
+  await face(page, -20, 31);
+  await page.touchscreen.tap(500, 120);
+  await step(page, 2);
+  const act = page.locator('.tbtn.act');
+  await expect(act).toHaveText(/^Talk to /);
+  const ab = (await act.boundingBox())!;
+  clear(ab, 'action button');
+  await page.touchscreen.tap(ab.x + ab.width / 2, ab.y + ab.height / 2);
+  s = await step(page, 30);
+  expect(s.mode).toBe('dialogue');
+  clear((await page.locator('.dialogue').boundingBox())!, 'dialogue');
+
+  // Turned upright mid-conversation: held on the same line, not paused; on its side it goes on.
+  const line = s.dialogue.index;
+  await page.setViewportSize({ width: 390, height: 844 });
+  s = await step(page, 60);
+  expect(s.mode, 'conversation held upright').toBe('dialogue');
+  expect(s.dialogue.index).toBe(line);
+  await page.setViewportSize({ width: 844, height: 390 });
+  s = await step(page, 2);
+  expect(s.mode, 'the conversation goes on, no menu').toBe('dialogue');
+});
+
+test('held upright during the ending: the cutscene waits under the hint and plays on when turned back', async ({ page }) => {
+  const errors = await open(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.touchscreen.tap(600, 200);
+  expect((await step(page, 2)).mode).toBe('play');
+  await checkpoint(page, { flags: ['met-keeper', 'briars-cleared', 'seal-opened'], at: [36.5, -25] });
+  let s = await step(page, 30);
+  expect(s.mode).toBe('cutscene');
+
+  // 25 s upright: longer than the whole ending. It must still be there, waiting.
+  await page.setViewportSize({ width: 390, height: 844 });
+  s = await step(page, 1500);
+  expect(s.mode, 'the ending held while upright').toBe('cutscene');
+  expect(s.flags).not.toContain('slice-complete');
+
+  // On its side again: the ending plays out from where it stopped, to the end screen.
+  await page.setViewportSize({ width: 844, height: 390 });
+  s = await step(page, 60);
+  expect(s.mode, 'playing on, not skipped').toBe('cutscene');
+  s = await step(page, 1500);
+  expect(s.mode).toBe('ended');
+  expect(errors).toEqual([]);
 });

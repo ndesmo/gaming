@@ -239,6 +239,9 @@ export class Game {
     if (input.pressed.pause && (this.mode === 'play' || this.mode === 'paused')) { this.togglePause(); return; }
     // Turned upright mid-play: stop the world while the player cannot see it (issue #94).
     if (this.mode === 'play' && this.touch.isUpright()) { this.togglePause(); return; }
+    // A cutscene or a conversation is held still, not paused: it waits under the hint and goes on
+    // where it stopped once the phone is on its side again (the ending must not play unseen).
+    if ((this.mode === 'cutscene' || this.mode === 'dialogue') && this.touch.isUpright()) return;
     switch (this.mode) {
       case 'title':
         if (input.pressed.attack || input.pressed.interact || input.pressed.skip || input.pressed.dodge || input.tap) this.startPlay();
