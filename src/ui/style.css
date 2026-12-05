@@ -66,5 +66,25 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .menu button.secondary { background: transparent; color: var(--ink-dim); border: 1px solid var(--edge); }
 .menu button:focus-visible, .menu input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
+/* Touch controls (src/ui/touch.ts): only after a touch, only while playing. Shield-shaped, like the
+   health shield; ink on dusk. Every target is at least 48 CSS px. */
+#game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch-controls { position: absolute; inset: 0; display: none; pointer-events: none; }
+body.touch .hud[data-mode="play"] .touch-controls { display: block; }
+.touch-controls .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; }
+.touch-controls .stick.on { opacity: 1; }
+.touch-controls .stick::before { content: ""; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 2px solid var(--edge); background: rgba(18, 16, 22, 0.35); }
+.touch-controls .knob { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: rgba(243, 233, 210, 0.55); border: 2px solid #c9a45c; }
+.tbtn { position: absolute; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  font: inherit; font-size: 15px; font-variant: small-caps; letter-spacing: 0.08em; color: var(--ink);
+  background: var(--panel); border: 2px solid #c9a45c; border-radius: 10px 10px 50% 50% / 10px 10px 62% 62%;
+  min-width: 48px; min-height: 48px; padding: 0; filter: drop-shadow(0 1px 2px #000a); }
+.tbtn.held { background: rgba(232, 176, 74, 0.45); color: #fff8e6; }
+.tbtn.strike { width: 82px; height: 92px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); font-size: 17px; }
+.tbtn.guard { width: 64px; height: 72px; right: calc(124px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+.tbtn.roll { width: 64px; height: 72px; right: calc(40px + env(safe-area-inset-right)); bottom: calc(134px + env(safe-area-inset-bottom)); }
+.tbtn.pause { width: 52px; height: 56px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 12px; }
+body.touch .hud[data-mode="title"] .card::after { content: "tap to wake"; }
+
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }
 @media (prefers-reduced-motion: reduce) { .dialogue.done .more, .reticle::before, .hud[data-mode="title"] .card::after { animation: none; } }

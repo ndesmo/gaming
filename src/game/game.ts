@@ -11,6 +11,7 @@ import { Audio, type Cue } from '../audio/audio';
 import type { Content } from '../content/load';
 import type { RegionDef } from '../content/schema';
 import { Input, type InputFrame } from '../engine/input';
+import { TouchControls } from '../ui/touch';
 import { Loop, TICK } from '../engine/loop';
 import { Physics } from '../engine/physics';
 import { makeBriar, makeChild, KEEPER_LOOK, PLAYER_LOOK, type BriarRig, type ChildRig } from '../render/figures';
@@ -46,6 +47,7 @@ const AUTOSAVE_EVERY = 30; // seconds of play
 export class Game {
   readonly loop: Loop;
   readonly input: Input;
+  readonly touch: TouchControls;
   readonly stage: Stage;
   readonly physics: Physics;
   readonly world: BuiltWorld;
@@ -96,6 +98,7 @@ export class Game {
     this.stage.scene.add(this.world.group);
     this.input = new Input(opts.canvas);
     this.hud = new Hud(opts.overlay);
+    this.touch = new TouchControls(this.hud.root, opts.canvas, this.input);
     this.cam = new ThirdPersonCamera(this.stage.camera, this.physics, this.world.terrain);
 
     this.player = new Player({
@@ -233,7 +236,7 @@ export class Game {
     if (input.pressed.pause && (this.mode === 'play' || this.mode === 'paused')) { this.togglePause(); return; }
     switch (this.mode) {
       case 'title':
-        if (input.pressed.attack || input.pressed.interact || input.pressed.skip || input.pressed.dodge) this.startPlay();
+        if (input.pressed.attack || input.pressed.interact || input.pressed.skip || input.pressed.dodge || input.tap) this.startPlay();
         return;
       case 'paused':
       case 'ended':
@@ -444,7 +447,7 @@ export class Game {
     const before = Math.floor(c.revealed);
     c.tick(dt);
     if (Math.floor(c.revealed) !== before && Math.floor(c.revealed) % 3 === 0) this.cue('blip');
-    if (input.pressed.interact || input.pressed.attack || input.pressed.skip || input.pressed.dodge) {
+    if (input.pressed.interact || input.pressed.attack || input.pressed.skip || input.pressed.dodge || input.tap) {
       if (!c.advance()) { this.conversation = null; if (this.mode === 'dialogue') this.mode = 'play'; }
     }
   }

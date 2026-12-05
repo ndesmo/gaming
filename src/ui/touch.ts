@@ -1,0 +1,162 @@
+/**
+ * On-screen touch controls (issue #92, part of #88). They write raw touch state into `Input`,
+ * which turns it into the same per-tick actions as every other device; the simulation never
+ * knows a finger was involved.
+ *
+ * - Left half of the view: a floating stick, placed where the thumb lands; its base follows the
+ *   thumb if it slides past the rim.
+ * - Right half of the view: drag to turn the camera.
+ * - Buttons for the right thumb: strike, guard (held), roll; pause in the corner.
+ * - A short touch on the view that does not move is a tap (wakes the title, advances dialogue).
+ *
+ * The layout appears on the first touch and goes away on the first key press or mouse use
+ * (`body.touch`, styled in style.css).
+ */
+import type { Action, Input } from '../engine/input';
+
+/** Stick travel, CSS px: the thumb's distance from the base for full speed. */
+export const STICK_RADIUS = 56;
+const STICK_DEAD = 0.12;
+const TAP_MS = 260;
+const TAP_SLOP = 12;
+
+export interface Pt { x: number; y: number }
+
+/**
+ * The stick vector for a thumb at `p` over a base at `origin`, screen coordinates (y down).
+ * Returns x right and y forward, length <= 1, with a dead zone near the centre, and the base,
+ * moved so the thumb is never further than `radius` from it.
+ */
+export function stickVector(origin: Pt, p: Pt, radius = STICK_RADIUS, dead = STICK_DEAD): { x: number; y: number; origin: Pt } {
+  let dx = p.x - origin.x;
+  let dy = p.y - origin.y;
+  const d = Math.hypot(dx, dy);
+  let o = origin;
+  if (d > radius) {
+    const k = (d - radius) / d;
+    o = { x: origin.x + dx * k, y: origin.y + dy * k };
+    dx = p.x - o.x;
+    dy = p.y - o.y;
+  }
+  const len = Math.min(1, Math.hypot(dx, dy) / radius);
+  if (len < dead) return { x: 0, y: 0, origin: o };
+  const s = (len - dead) / (1 - dead) / (len * radius);
+  return { x: dx * s, y: -dy * s, origin: o };
+}
+
+const BUTTONS: { action: Action; label: string; cls: string }[] = [
+  { action: 'attack', label: 'Strike', cls: 'strike' },
+  { action: 'guard', label: 'Guard', cls: 'guard' },
+  { action: 'dodge', label: 'Roll', cls: 'roll' },
+  { action: 'pause', label: 'Pause', cls: 'pause' },
+];
+
+interface Finger { id: number; start: Pt; t0: number; moved: boolean; last: Pt; role: 'stick' | 'look' }
+
+export class TouchControls {
+  readonly root: HTMLElement;
+  private base: HTMLElement;
+  private knob: HTMLElement;
+  private fingers = new Map<number, Finger>();
+  private origin: Pt = { x: 0, y: 0 };
+
+  constructor(parent: HTMLElement, view: HTMLElement, private input: Input) {
+    this.root = document.createElement('div');
+    this.root.className = 'touch-controls';
+    parent.appendChild(this.root);
+    this.base = document.createElement('div');
+    this.base.className = 'stick';
+    this.knob = document.createElement('div');
+    this.knob.className = 'knob';
+    this.base.appendChild(this.knob);
+    this.root.appendChild(this.base);
+    for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
+
+    // Which layout: the device that was used last.
+    window.addEventListener('pointerdown', (e) => this.show(e.pointerType === 'touch' || e.pointerType === 'pen'), true);
+    window.addEventListener('keydown', () => this.show(false), true);
+    window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.show(false); }, true);
+
+    view.addEventListener('pointerdown', this.down);
+    view.addEventListener('pointermove', this.move);
+    view.addEventListener('pointerup', this.up);
+    view.addEventListener('pointercancel', this.up);
+    // No double-tap zoom, long-press menu or text selection while playing by touch.
+    view.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  }
+
+  private show(on: boolean): void {
+    document.body.classList.toggle('touch', on);
+  }
+
+  private button(action: Action, label: string, cls: string): void {
+    const b = document.createElement('button');
+    b.className = `tbtn ${cls}`;
+    b.type = 'button';
+    b.textContent = label;
+    b.setAttribute('aria-label', label);
+    b.tabIndex = -1;
+    const release = () => { b.classList.remove('held'); this.input.touchButton(action, false); };
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      b.setPointerCapture?.(e.pointerId);
+      b.classList.add('held');
+      this.input.touchButton(action, true);
+    });
+    b.addEventListener('pointerup', release);
+    b.addEventListener('pointercancel', release);
+    b.addEventListener('lostpointercapture', release);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.root.appendChild(b);
+  }
+
+  private down = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    const p = { x: e.clientX, y: e.clientY };
+    const stickTaken = [...this.fingers.values()].some((f) => f.role === 'stick');
+    const role = p.x < window.innerWidth / 2 && !stickTaken ? 'stick' : 'look';
+    this.fingers.set(e.pointerId, { id: e.pointerId, start: p, t0: e.timeStamp, moved: false, last: p, role });
+    if (role === 'stick') {
+      this.origin = p;
+      this.base.classList.add('on');
+      this.place(p, p);
+    }
+  };
+
+  private move = (e: PointerEvent): void => {
+    const f = this.fingers.get(e.pointerId);
+    if (!f) return;
+    const p = { x: e.clientX, y: e.clientY };
+    if (Math.hypot(p.x - f.start.x, p.y - f.start.y) > TAP_SLOP) f.moved = true;
+    if (f.role === 'stick') {
+      const v = stickVector(this.origin, p);
+      this.origin = v.origin;
+      this.input.touch.move.x = v.x;
+      this.input.touch.move.y = v.y;
+      this.place(this.origin, p);
+    } else {
+      this.input.touch.drag.x += p.x - f.last.x;
+      this.input.touch.drag.y += p.y - f.last.y;
+    }
+    f.last = p;
+  };
+
+  private up = (e: PointerEvent): void => {
+    const f = this.fingers.get(e.pointerId);
+    if (!f) return;
+    this.fingers.delete(e.pointerId);
+    if (!f.moved && e.timeStamp - f.t0 < TAP_MS) this.input.touch.tap = true;
+    if (f.role === 'stick') {
+      this.input.touch.move.x = this.input.touch.move.y = 0;
+      this.base.classList.remove('on');
+    }
+  };
+
+  private place(origin: Pt, thumb: Pt): void {
+    this.base.style.transform = `translate(${origin.x}px, ${origin.y}px)`;
+    const dx = thumb.x - origin.x;
+    const dy = thumb.y - origin.y;
+    this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+}

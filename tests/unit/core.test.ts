@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Rng } from '../../src/engine/rng';
 import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
 import { shieldSvg } from '../../src/ui/hud';
+import { stickVector, STICK_RADIUS } from '../../src/ui/touch';
 import { Player, TUNING } from '../../src/game/player';
 import { Briar, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
@@ -220,5 +221,23 @@ describe('hitstop', () => {
     for (let i = 0; i < 60; i++) p.update(1 / 60, guard, 0, true);
     expect(p.guardHeldFor).toBeGreaterThan(TUNING.parryWindow);
     expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+  });
+});
+
+describe('touch stick', () => {
+  it('is zero inside the dead zone, full at the rim, forward is up the screen', () => {
+    const o = { x: 100, y: 300 };
+    expect(stickVector(o, { x: 103, y: 300 })).toMatchObject({ x: 0, y: 0 });
+    const up = stickVector(o, { x: 100, y: 300 - STICK_RADIUS });
+    expect(up.x).toBeCloseTo(0);
+    expect(up.y).toBeCloseTo(1);
+    const half = stickVector(o, { x: 100 + STICK_RADIUS / 2, y: 300 });
+    expect(half.x).toBeGreaterThan(0.3);
+    expect(half.x).toBeLessThan(0.5);
+  });
+  it('drags its base along when the thumb slides past the rim, and never exceeds length 1', () => {
+    const v = stickVector({ x: 100, y: 300 }, { x: 100 + 3 * STICK_RADIUS, y: 300 });
+    expect(Math.hypot(v.x, v.y)).toBeCloseTo(1);
+    expect(v.origin).toEqual({ x: 100 + 2 * STICK_RADIUS, y: 300 });
   });
 });
