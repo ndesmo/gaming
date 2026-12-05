@@ -447,6 +447,17 @@ class Run(unittest.TestCase):
         self.assertNotIn("\udce9", out)
         out.encode("utf-8")                    # strict: raises if a surrogate got through
 
+    def test_any_failure_of_the_bulk_check_fails_closed_and_the_run_goes_on(self):
+        # An unexpected error type in one PR's check refuses that PR only;
+        # the next PR is still judged (and merged).
+        def bulk(n):
+            if n == 1:
+                raise OSError("git not found")
+            return []
+        calls, out = self.run_policy([pr(number=1), pr(number=2)], "--apply", bulk=bulk)
+        self.assertIn("could not check (git not found)", out)
+        self.assertEqual(self.merged(calls), ["2"])
+
     @staticmethod
     def merged(calls):
         return [a[2] for a in calls if a[:2] == ("pr", "merge")]
