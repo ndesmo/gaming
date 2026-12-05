@@ -254,7 +254,8 @@ class PathsFromGit(unittest.TestCase):
 
     def test_git_returns_every_byte(self):
         # Load-bearing: the only test that fails if git() goes back to text mode (which folds \r\n
-        # and a lone \r into \n) or to a lossy decode ("replace", "ignore"). Do not drop it.
+        # and a lone \r into \n), and the most direct guard against a lossy decode ("replace",
+        # "ignore"; the non-UTF-8 file-name tests catch that too). Do not drop it.
         raw = b"temp 21\xb1C\r\n" * 25 + b"lone\rcr\n"
         Path("playtests").mkdir()
         Path("playtests/notes.txt").write_bytes(raw)
