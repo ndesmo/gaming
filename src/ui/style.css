@@ -88,6 +88,12 @@ body.touch .hud[data-mode="play"] .touch-controls { display: block; }
 .tbtn.guard { width: 64px; height: 72px; right: calc(134px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
 .tbtn.roll { width: 64px; height: 72px; right: calc(40px + env(safe-area-inset-right)); bottom: calc(142px + env(safe-area-inset-bottom)); }
 .tbtn.pause { width: 52px; height: 56px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: calc(12px * var(--text-scale)); }
+/* The action button: above Guard, left of Roll, 24 px clear of both; only while something is in
+   reach. On touch it carries the prompt's words, so the keyed prompt ("E ...") is not shown. */
+.tbtn.act { display: none; width: auto; height: 56px; padding: 0 16px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  right: calc(128px + env(safe-area-inset-right)); bottom: calc(116px + env(safe-area-inset-bottom)); border-radius: 10px; }
+.tbtn.act.on { display: block; }
+body.touch .prompt { display: none; }
 body.touch .hud[data-mode="title"] .card::after { content: "tap to wake"; }
 
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }

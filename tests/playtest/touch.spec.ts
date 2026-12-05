@@ -198,9 +198,10 @@ test('sound starts inside the tap itself, not on a later tick', async ({ page })
   expect(errors).toEqual([]);
 });
 
-test('by touch: taps advance dialogue and skip a cutscene, and a guard held through a pause lets go', async ({ page }) => {
+test('by touch: Talk opens dialogue, taps advance it and skip a cutscene, and a guard held through a pause lets go', async ({ page }) => {
   const errors = await open(page);
   const cdp = await page.context().newCDPSession(page);
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
   await page.touchscreen.tap(600, 200);
   let s = await step(page, 2);
   expect(s.mode).toBe('play');
@@ -238,10 +239,27 @@ test('by touch: taps advance dialogue and skip a cutscene, and a guard held thro
   expect(Math.hypot(s.player.x - c.x, s.player.z - c.z), 'no walking after blur, thumb still down').toBeLessThan(0.3);
   await touch(cdp, 'touchEnd', []);
 
-  // Dialogue: opened with the key (a touch Talk button is #93), then read to the end by taps alone.
+  // Nothing in reach: no action button. (After the blur the layout is still the touch one.)
+  expect(await page.locator('.tbtn.act').isVisible(), 'no action button with nothing in reach').toBe(false);
+
+  // Dialogue: opened with the touch Talk button (#93), then read to the end by taps alone.
   await walkTo(page, -20.8, 32.4, { within: 0.6 });
   await face(page, -20, 31);
-  await page.keyboard.press('KeyE');
+  await page.touchscreen.tap(600, 200); // walkTo used keys, which hand the screen to the keyboard
+  s = await step(page, 2);
+  const act = page.locator('.tbtn.act');
+  await expect(act, 'the action button appears in reach').toBeVisible();
+  const talk = (await act.textContent()) ?? '';
+  expect(talk).toBe(s.prompt.replace(/^E\s+/, ''));
+  expect(talk).toMatch(/^Talk to /);
+  expect(await page.locator('.prompt').isVisible(), 'no keyed prompt on touch').toBe(false);
+  const ab = (await act.boundingBox())!;
+  expect(Math.min(ab.width, ab.height), 'action is a 48 px target').toBeGreaterThanOrEqual(48);
+  const [gb, rb] = [await box('.tbtn.guard'), await box('.tbtn.roll')];
+  expect(gb.y - (ab.y + ab.height), 'gap act / guard').toBeGreaterThanOrEqual(24);
+  expect(rb.x - (ab.x + ab.width), 'gap act | roll').toBeGreaterThanOrEqual(24);
+  await page.screenshot({ path: test.info().outputPath('touch-act-talk.png') });
+  await page.touchscreen.tap(ab.x + ab.width / 2, ab.y + ab.height / 2);
   s = await step(page, 2);
   expect(s.mode).toBe('dialogue');
   const lines = new Set([s.dialogue.text]);
@@ -253,6 +271,18 @@ test('by touch: taps advance dialogue and skip a cutscene, and a guard held thro
   expect(s.mode, 'dialogue read to the end by taps').toBe('play');
   expect(lines.size, 'taps moved through several lines').toBeGreaterThan(2);
   expect(s.flags).toContain('met-keeper');
+
+  // The lantern by touch: the button names it, and a tap on it takes it.
+  await checkpoint(page, { flags: ['met-keeper', 'briars-cleared'], at: [-16.5, 29.5, 3.14], camYaw: 3.14 });
+  await walkTo(page, -16.5, 27.5, { within: 1.0 });
+  await page.touchscreen.tap(600, 200);
+  s = await step(page, 2);
+  await expect(act).toHaveText('Take the lantern');
+  const lb = (await act.boundingBox())!;
+  await page.touchscreen.tap(lb.x + lb.width / 2, lb.y + lb.height / 2);
+  s = await step(page, 2);
+  expect(s.lantern.carried, 'the lantern taken by touch').toBe(true);
+  await expect(act, 'nothing else in reach once it is carried').toBeHidden();
 
   // A cutscene: one tap skips it.
   await checkpoint(page, { flags: ['met-keeper', 'briars-cleared', 'seal-opened'], at: [36.5, -25] });
