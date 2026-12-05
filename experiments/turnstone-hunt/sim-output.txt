@@ -1,0 +1,13 @@
+Plain Hunt: 12 changes, 12 distinct rows, treble follows the plain-hunt rule: true; the treble-bob rule: false
+  birds change place 50 times while the player moves 10 times
+Plain Bob: 60 changes, 60 distinct rows, treble follows the plain-hunt rule: true; the treble-bob rule: false
+  birds change place 250 times while the player moves 50 times
+Cambridge Surprise: 120 changes, 120 distinct rows, treble follows the plain-hunt rule: false; the treble-bob rule: true
+  birds change place 490 times while the player moves 110 times
+Little Bob: 40 changes, 40 distinct rows, treble follows the plain-hunt rule: false; the treble-bob rule: false
+  birds change place 170 times while the player moves 30 times
+stands still: finishes 0.0% of courses, average 3.0 beats before the flock scatters or rounds
+random lane changes: finishes 0.0% of courses, average 3.5 beats before the flock scatters or rounds
+rule, but forgets to lie twice: finishes 0.0% of courses, average 8.0 beats before the flock scatters or rounds
+rule, 10% slips: finishes 95.8% of courses, average 58.9 beats before the flock scatters or rounds
+rule, 20% slips: finishes 75.4% of courses, average 52.8 beats before the flock scatters or rounds
