@@ -3,8 +3,8 @@
  * evidence (quality/gates.json). These tests establish that things *work*; they say nothing about
  * whether they are fun (QUALITY.md, "What automated tests cannot establish").
  */
-import { test, expect } from '@playwright/test';
-import { begin, checkpoint, events, face, fight, hold, open, readDialogue, route, state, step, tap, walkTo } from './harness';
+import { test, expect, type Page } from '@playwright/test';
+import { begin, checkpoint, events, face, fight, hold, keysToward, open, readDialogue, route, state, step, tap, walkTo } from './harness';
 
 const TICK_HZ = 60;
 const RING_ENTRY: [number, number][] = [[8, -1], [14, -8], [20, -17], [17.5, -23], [22, -24.5]];
@@ -94,6 +94,94 @@ test('a guard raised just before the hit parries and staggers the briar', async 
   const ev = (await events(page)).map((e) => e.type);
   expect(ev).toContain('parry');
   expect(ev).not.toContain('player-hurt');
+  // The parry holds the briar it caught, not only the player.
+  const held = (await events(page)).find((e) => e.type === 'hitstop');
+  expect(held?.data.ids).toEqual([lunge!.data.id]);
+});
+
+/** Lock on, close in and swing with real input until a blow lands; returns its hitstop event, watched tick by tick. */
+async function landBlow(page: Page): Promise<{ tick: number; type: string; data?: any }> {
+  let s = await tap(page, 'KeyQ', 1);
+  // Close in on the locked briar and swing until a blow lands (real input only).
+  let stop: { tick: number; type: string; data?: any } | undefined;
+  for (let i = 0; i < 150 && !stop; i++) {
+    if (!s.lockTarget) { s = await tap(page, 'KeyQ', 1); continue; }
+    const t = s.enemies.find((e: any) => e.id === s.lockTarget) ?? s.enemies[0];
+    const d = Math.hypot(t.x - s.player.x, t.z - s.player.z);
+    if (d > 1.9) s = await hold(page, keysToward(t.x - s.player.x, t.z - s.player.z, s.camera.yaw), 2);
+    else {
+      s = await tap(page, 'KeyJ', 0);
+      // Watch tick by tick from the press, so the first frozen tick is seen.
+      for (let k = 0; k < 24 && !stop; k++) { s = await step(page, 1); stop = (await events(page)).find((e) => e.type === 'hitstop'); }
+    }
+  }
+  expect(stop, `no blow landed: ${JSON.stringify(s)}`).toBeTruthy();
+  return stop!;
+}
+
+test('hitstop holds the sword and the briar it struck, and nothing else', async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
+  const stop = await landBlow(page);
+  let s = await state(page);
+  const struck = new Set<string>(stop!.data.ids);
+  expect(struck.size).toBeGreaterThan(0);
+  expect(s.player.hitstop).toBeGreaterThan(0);
+  const held = s.enemies.filter((e: any) => struck.has(e.id));
+  const free = s.enemies.filter((e: any) => !struck.has(e.id) && !['dead', 'idle'].includes(e.state));
+  for (const e of held) expect(e.hitstop).toBeGreaterThan(0);
+  // The bystander half of the claim is only tested if a second briar is actually engaged.
+  expect(free.length, `no engaged bystander: ${JSON.stringify(s.enemies)}`).toBeGreaterThan(0);
+  for (const e of free) expect(e.hitstop).toBe(0);
+  const p0 = { ...s.player };
+  expect(p0.state).toBe('attack');
+  let frozenTicks = 0;
+  while (s.player.hitstop > 0) {
+    const before = s;
+    s = await step(page, 1);
+    frozenTicks++;
+    for (const e of held) {
+      const now = s.enemies.find((x: any) => x.id === e.id);
+      expect([now.x, now.z, now.stateTime]).toEqual([e.x, e.z, e.stateTime]);
+    }
+    for (const e of free) {
+      const was = before.enemies.find((x: any) => x.id === e.id), now = s.enemies.find((x: any) => x.id === e.id);
+      expect(now.stateTime !== was.stateTime || now.state !== was.state, `bystander ${e.id} froze`).toBe(true);
+    }
+    // The swing itself holds: same state, same state time (which poses the arm).
+    expect([s.player.x, s.player.z, s.player.state, s.player.stateTime]).toEqual([p0.x, p0.z, p0.state, p0.stateTime]);
+  }
+  // Both sides hold for the same ticks and release together on the next one.
+  expect(frozenTicks).toBe(Math.ceil(stop!.data.seconds * TICK_HZ));
+  s = await step(page, 1);
+  for (const e of held) expect(s.enemies.find((x: any) => x.id === e.id).stateTime).not.toBe(e.stateTime);
+  expect(s.player.stateTime).toBeGreaterThan(p0.stateTime);
+});
+
+test('the reduce shake and hit pauses option, set in the pause menu, shortens hitstop', async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
+  await tap(page, 'Escape', 1);
+  await page.getByLabel('Reduce camera shake and hit pauses').check();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  expect((await state(page)).mode).toBe('play');
+  const stop = await landBlow(page);
+  expect(stop.data.seconds).toBeCloseTo(0.065 / 2, 4);
+  // Play itself holds for the shorter time: count the frozen ticks, not just the logged value.
+  let s = await state(page);
+  const t0 = s.player.stateTime;
+  let frozenTicks = 0;
+  while (s.player.hitstop > 0) {
+    s = await step(page, 1);
+    frozenTicks++;
+    expect(s.player.stateTime).toBe(t0);
+  }
+  expect(frozenTicks).toBe(Math.ceil(stop.data.seconds * TICK_HZ));
+  expect(frozenTicks).toBeLessThan(Math.ceil(0.065 * TICK_HZ));
+  s = await step(page, 1);
+  expect(s.player.stateTime).toBeGreaterThan(t0);
 });
 
 test('G1: the light puzzle: a wrong socket stays shut, the right one opens the seal', async ({ page }) => {

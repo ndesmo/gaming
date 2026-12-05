@@ -16,10 +16,14 @@ remove leftovers with `git clean -fd` (never `-x`).
 
 ## 1. Pick one PR
 
-`gh pr list --state open --json number,headRefOid,title,author`. A PR needs review if no comment
-by the critic account contains `<!-- critic-loop sha=<its headRefOid> -->`. The critic account is
-`$CRITIC_LOGIN` if the supervisor set it, else your own login (`gh api user --jq .login`). Take
-the oldest.
+`gh pr list --state open --json number,headRefOid,title,author,body`. A PR needs review if no
+comment by the critic account contains `<!-- critic-loop sha=<its headRefOid> -->`. The critic
+account is `$CRITIC_LOGIN` if the supervisor set it, else your own login (`gh api user --jq .login`).
+
+Of the PRs that need review, take a **focus** PR first: one whose body says `Closes`, `Fixes` or
+`Part of` the issue labelled `focus` (`gh issue list --label focus`), or one of its sub-issues (an
+issue whose body says `Part of #<focus>`). The owner chose that work, so it waits behind nothing.
+If none, take the oldest. A focus PR gets the same review as any other: priority, never leniency.
 
 ## 2. Review it
 

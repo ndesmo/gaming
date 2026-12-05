@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { Rng } from '../../src/engine/rng';
 import { migrate, readSave, SAVE_VERSION, writeSave, type SaveData } from '../../src/game/save';
 import { shieldSvg } from '../../src/ui/hud';
-import { Player } from '../../src/game/player';
+import { Player, TUNING } from '../../src/game/player';
+import { Briar, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
 import { chooseBranch, Conversation, CutscenePlayer, Flags } from '../../src/game/story';
 import { Cutscene, Dialogue, Region } from '../../src/content/schema';
@@ -171,5 +172,59 @@ describe('save robustness', () => {
     const s = migrate({ version: 2, region: 'glade', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 'x', maxHealth: null, flags: [], playTime: 0, lantern: { carried: false, socket: null, x: 0, z: 0 } });
     expect(Number.isFinite(s.health)).toBe(true);
     expect(s.maxHealth).toBe(4);
+  });
+});
+
+describe('hitstop', () => {
+  const target = { x: 0, z: 1.5, receiveHit: () => 'hurt' as const };
+  const noop = () => {};
+  it('holds a briar in place and in time, then lets it go', () => {
+    const b = new Briar('b', 0, 0, { telegraph: noop, lunge: noop, hurt: noop, died: noop });
+    b.update(1 / 60, target, () => false, noop);
+    expect(b.state).toBe('approach');
+    const t0 = b.stateTime, x0 = b.x, z0 = b.z;
+    b.hitstop = HITSTOP.hit;
+    let held = 0;
+    while (b.hitstop > 0) { b.update(1 / 60, target, () => false, noop); held++; }
+    expect(held).toBe(Math.ceil(HITSTOP.hit * 60));
+    expect([b.stateTime, b.x, b.z]).toEqual([t0, x0, z0]);
+    b.update(1 / 60, target, () => false, noop);
+    expect(b.stateTime).toBeGreaterThan(t0);
+  });
+  it("holds the player's swing and keeps presses made during the hold, but a blow still lands", () => {
+    const noop2 = () => {};
+    const p = new Player({ swing: noop2, hitWindow: noop2, dodged: noop2, hurt: noop2, blocked: noop2, warded: noop2, down: noop2 });
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const frame = (pressed: Partial<typeof none> = {}) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none }, pressed: { ...none, ...pressed } });
+    p.update(1 / 60, frame({ attack: true }), 0, false);
+    p.update(1 / 60, frame(), 0, false);
+    expect(p.state).toBe('attack');
+    const t0 = p.stateTime;
+    p.update(1 / 60, frame({ dodge: true }), 0, true);
+    p.update(1 / 60, frame(), 0, true);
+    expect([p.state, p.stateTime]).toEqual(['attack', t0]);
+    // Released: the swing resumes where it was, and the dodge pressed during the hold fires after the active window.
+    for (let i = 0; i < 30 && p.state === 'attack'; i++) p.update(1 / 60, frame(), 0, false);
+    expect(p.state).toBe('dodge');
+  });
+  it('a bystander briar whose lunge reaches a held player lands it: the hold neither erases nor swallows it', () => {
+    const noop2 = () => {};
+    const p = new Player({ swing: noop2, hitWindow: noop2, dodged: noop2, hurt: noop2, blocked: noop2, warded: noop2, down: noop2 });
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const frame = (pressed: Partial<typeof none> = {}) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none }, pressed: { ...none, ...pressed } });
+    p.update(1 / 60, frame({ attack: true }), 0, false);
+    p.update(1 / 60, frame(), 0, true);
+    expect(p.isInvulnerable()).toBe(false);
+    expect(p.receiveHit(0, 1, 1)).toBe('hurt');
+    expect([p.state, p.health]).toEqual(['hurt', 3]);
+  });
+  it('a guard raised during a hold blocks, and its parry clock runs through the hold', () => {
+    const noop2 = () => {};
+    const p = new Player({ swing: noop2, hitWindow: noop2, dodged: noop2, hurt: noop2, blocked: noop2, warded: noop2, down: noop2 });
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const guard = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none, guard: true }, pressed: { ...none } };
+    for (let i = 0; i < 60; i++) p.update(1 / 60, guard, 0, true);
+    expect(p.guardHeldFor).toBeGreaterThan(TUNING.parryWindow);
+    expect(p.receiveHit(0, 1, 1)).toBe('blocked');
   });
 });
