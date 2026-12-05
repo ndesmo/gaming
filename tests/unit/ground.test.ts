@@ -30,12 +30,19 @@ describe('ground colour', () => {
     const mean = l.reduce((a, b) => a + b, 0) / l.length;
     // The unvaried field leans grass -> grassLight by 0.3 on average.
     const base = lum(new THREE.Color(PALETTE.grass).lerp(new THREE.Color(PALETTE.grassLight), 0.3));
-    expect(Math.abs(mean - base) / base).toBeLessThan(0.08);
-    // Hue variety beyond the base grass -> grassLight blend, which in linear RGB never exceeds
-    // r/g 0.79 or b/r 0.50: some samples lean warm (dry straw), some cool (damp).
-    const warm = grass.filter((s) => s.c.r > s.c.g * 0.9).length, cool = grass.filter((s) => s.c.b > s.c.r * 0.6).length;
-    expect(warm / grass.length).toBeGreaterThan(0.03);
-    expect(cool / grass.length).toBeGreaterThan(0.03);
+    expect(Math.abs(mean - base) / base).toBeLessThan(0.06);
+    // The variety must be large enough to see, not just present (critic on #81). Measured as
+    // display (sRGB) hue over open grass above the low earthen margin. The previous version of
+    // this change, whose patches could not be seen in the captures, measured p10 67°, p25 73°,
+    // p90 95°; this one measures p10 49°, p25 53°, p90 94°.
+    const hsl = { h: 0, s: 0, l: 0 };
+    const hue = grass
+      .filter((s) => terrain.heightAt(s.x, s.z) >= terrain.waterLevel + 0.15)
+      .map((s) => (s.c.getHSL(hsl, THREE.SRGBColorSpace), hsl.h * 360))
+      .sort((a, b) => a - b);
+    const q = (p: number) => hue[Math.floor(p * (hue.length - 1))];
+    expect(q(0.25)).toBeLessThan(60); // a quarter of the open grass reads gold (straw)
+    expect(q(0.9) - q(0.1)).toBeGreaterThan(38); // and the field spans gold to cool green
   });
 
   it('keeps the trodden middle of a flat earthen, and breaks up its edge', () => {

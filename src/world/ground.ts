@@ -2,8 +2,9 @@
  * Ground colour: what the clearing floor looks like before light touches it. Two layers:
  * - per-vertex (CPU, deterministic): broad patches of dry straw and damp cool grass, worn earth
  *   with ragged edges that varies between light and dark soil, rock on steep slopes;
- * - per-pixel (GPU): a faint two-scale brightness breakup in world space, so a flat stretch of
- *   earth or grass reads as a surface rather than one fill colour between vertices (~1.4 m apart).
+ * - per-facet (GPU): each flat-shaded triangle gets one faint brightness offset, hashed from a
+ *   vertex position, so the breakup follows the shapes (ART_DIRECTION pillar 6) instead of
+ *   drifting across them as haze.
  * All hues come from the palette; noise only chooses between them.
  */
 import * as THREE from 'three';
@@ -28,10 +29,11 @@ export function groundColorField(def: RegionDef, waterLevel: number) {
   /** Writes the albedo at (x, z) into `out`. `slope` is |gradient| of the height field. */
   return (x: number, z: number, y: number, slope: number, out: THREE.Color): THREE.Color => {
     out.copy(cGrass).lerp(cLight, THREE.MathUtils.clamp(tint(x / 9, z / 9) * 0.5 + 0.5, 0, 1) * 0.6);
-    // Broad patches, tens of metres across: dry straw on some rises, damp cool grass in others.
-    const p = patch(x / 30, z / 30) * 0.7 + patch(x / 12 + 40, z / 12) * 0.3;
-    if (p > 0.15) out.lerp(cDry, Math.min(1, (p - 0.15) * 2.2) * 0.5);
-    else if (p < -0.15) out.lerp(cDamp, Math.min(1, (-p - 0.15) * 2.2) * 0.45);
+    // Broad patches, ten to twenty metres across: dry straw on some rises, damp cool grass in others.
+    const p = patch(x / 18, z / 18) * 0.7 + patch(x / 8 + 40, z / 8) * 0.3;
+    // Straw is the stronger, wider side: dawn should read warm (#29), damp is the accent.
+    if (p > 0.05) out.lerp(cDry, Math.min(1, (p - 0.05) * 3) * 0.8);
+    else if (p < -0.2) out.lerp(cDamp, Math.min(1, (-p - 0.2) * 3) * 0.6);
     // Earth: soil varies both ways around PALETTE.earth (darker damp soil, paler trodden dust),
     // so its mean stays where it was. Used for worn flats and for low ground near the water
     // level (which includes the sunken glade floor).
@@ -52,33 +54,34 @@ export function groundColorField(def: RegionDef, waterLevel: number) {
   };
 }
 
-const NOISE_GLSL = /* glsl */ `
-varying vec3 vGroundPos;
-float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float gNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-`;
-
-/** The terrain material: vertex colours plus the per-pixel breakup. */
+/** The terrain material: vertex colours plus the per-facet breakup. */
 export function groundMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, flatShading: true });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.groundDetail = { value: GROUND_DETAIL };
+    // One value per triangle: a flat varying takes the provoking vertex's hash. The hash runs in
+    // the vertex shader (highp) on a wrapped, quantised world position, so it does not band far
+    // from the origin or on mediump fragment hardware.
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGroundPos;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGroundPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float groundDetail;${NOISE_GLSL}`)
       .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-  float gn = gNoise(vGroundPos.xz * 1.9) * 0.55 + gNoise(vGroundPos.xz * 0.43 + 7.0) * 0.45;
-  diffuseColor.rgb *= 1.0 + groundDetail * (gn * 2.0 - 1.0);`,
+        '#include <common>',
+        `#include <common>
+uniform float groundDetail;
+flat varying float vFacet;
+float gHash(vec2 p) { p = mod(floor(p * 4.0), 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vFacet = 1.0 + groundDetail * (gHash((modelMatrix * vec4(transformed, 1.0)).xz) * 2.0 - 1.0);`,
       );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+flat varying float vFacet;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb *= vFacet;`);
   };
-  m.customProgramCacheKey = () => 'ground-v1';
+  // Bump this key by hand whenever the shader text above changes, or three reuses the old program.
+  m.customProgramCacheKey = () => 'ground-v2';
   return m;
 }
