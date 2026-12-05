@@ -136,7 +136,8 @@ def reasons_not(pr: dict, reviewer: str, bulk_problems: list[str], behind: bool 
     human = sorted(label_names(pr) & set(HUMAN_LABELS))
     if human:
         out.append("labelled " + ", ".join(human) + ": the owner decides")
-    other = [f["path"] for f in pr.get("files") or [] if not path_ok(f["path"])]
+    # Paths keep every byte (identity) for the checks; they are escaped only here, for display.
+    other = [printable(f["path"]) for f in pr.get("files") or [] if not path_ok(f["path"])]
     if other:
         out.append("touches paths the owner merges: " + ", ".join(sorted(other)[:5])
                    + (" ..." if len(other) > 5 else ""))
@@ -184,16 +185,34 @@ def fix_issue(pr: dict, findings: list[str]) -> tuple[str, str]:
 
 
 def git(*args: str) -> str:
-    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+    # Read bytes and decode them here: text mode would also fold CRLF and a lone CR into LF. With
+    # surrogateescape, bytes that are not UTF-8 (a Latin-1 file, a file name) survive too, so the
+    # decode is lossless: two outputs compare equal only when their bytes are equal. Text meant
+    # for people must pass through `printable` first.
+    r = subprocess.run(["git", *args], capture_output=True)
     if r.returncode:
-        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:200]}")
-    return r.stdout
+        err = decode(r.stderr).strip()[:200]
+        raise RuntimeError(f"git {' '.join(args[:2])}: {printable(err)}")
+    return decode(r.stdout)
+
+
+def decode(raw: bytes) -> str:
+    """Bytes from a subprocess as text, every byte kept (see `git`)."""
+    return raw.decode("utf-8", "surrogateescape")
+
+
+def printable(text: str) -> str:
+    """`text` read by `git`, with any byte that is not UTF-8 written as an escape (\\xe9), so it
+    can be printed or posted without an encoding error. For display only, not identity: a name
+    holding a literal backslash can print the same as one holding the raw byte."""
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def own_change(commit: str) -> str:
     """The changes a commit makes against main (from where it left main): what a review saw."""
     base = git("merge-base", "origin/main", commit).strip()
-    return git("diff", "--no-color", "--no-ext-diff", base, commit)
+    # --full-index: two different binary files differ in their full blob hashes, not abbreviated ones.
+    return git("diff", "--no-color", "--no-ext-diff", "--full-index", base, commit)
 
 
 def make_same_change():
@@ -209,11 +228,13 @@ def changed_files(ref: str, head: str) -> list[dict]:
     """Every path the pull request adds, changes or deletes against main, read from git: `ref` is
     its fetched head, which must be the commit GitHub listed (`head`), or the paths would describe
     a different commit from the one merged. Renames are not paired up, so a file moved out of a
-    protected folder shows its old path too. Raises RuntimeError if git cannot say."""
+    protected folder shows its old path too. A path that is not UTF-8 holds lone surrogates;
+    escape it with `printable` before showing it. Raises RuntimeError if git cannot say."""
     at = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
     if at != head:
         raise RuntimeError(f"the fetched head {at[:7]} is not the listed head {head[:7]}")
     out = git("diff", "--name-only", "--no-renames", "-z", f"origin/main...{ref}")
+    # The decoded path, not its escaped display form: the allow-list checks identity.
     return [{"path": p} for p in out.split("\0") if p]
 
 
@@ -266,10 +287,12 @@ def pause_reason() -> str | None:
 
 
 def gh(*args: str) -> str:
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+    # GitHub's JSON is UTF-8, but stderr can echo local bytes: decode as `git` does, escape errors.
+    # Stdout is expected to be UTF-8; surrogates from a malformed reply are tolerated, not expected.
+    r = subprocess.run(["gh", *args], capture_output=True)
     if r.returncode:
-        raise RuntimeError(f"gh {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
-    return r.stdout
+        raise RuntimeError(f"gh {' '.join(args[:2])}: {printable(decode(r.stderr).strip()[:300])}")
+    return decode(r.stdout)
 
 
 def settle_mergeable(pr: dict, tries: int = 4, wait: float = 5.0) -> None:
@@ -303,8 +326,8 @@ def bulk_problems(number: int) -> list[str]:
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):     # a second guard: text is escaped before printing
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--reviewer", required=True, help="the critic identity's GitHub login")
     mode = ap.add_mutually_exclusive_group()
@@ -333,8 +356,8 @@ def main() -> int:
             pass                                       # stays UNKNOWN: not eligible this run
         try:
             bulk = bulk_problems(pr["number"])
-        except (subprocess.CalledProcessError, RuntimeError, ImportError) as e:
-            bulk = [f"could not check ({e})"]
+        except Exception as e:                         # any failure of the check: refuse, do not crash
+            bulk = [f"could not check ({printable(str(e))})"]   # fails closed, never crashes
         ref = f"refs/remotes/origin/pr/{pr['number']}"
         use_git_files(pr, ref)
         behind = main_moved or is_behind(ref)
