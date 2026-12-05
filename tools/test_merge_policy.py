@@ -233,6 +233,86 @@ class PathsFromGit(unittest.TestCase):
     def paths(self, sha):
         return sorted(f["path"] for f in m.changed_files(self.REF, sha))
 
+    def test_a_change_with_bytes_that_are_not_utf8_still_compares(self):
+        # Latin-1 text, not binary: git must treat it as text for the raw byte to reach the diff.
+        Path("playtests").mkdir()
+        Path("playtests/notes.txt").write_bytes(b"temp 20\xb0C\n" * 50)   # Latin-1 degree sign
+        reviewed = self.head()
+        self.sh("commit", "-q", "--allow-empty", "-m", "rebased, nothing changed")
+        moved = self.sh("rev-parse", "HEAD")
+        same = m.make_same_change()
+        self.assertTrue(same(reviewed, moved))
+        Path("playtests/notes.txt").write_bytes(b"temp 21\xb0C\n" * 50)
+        self.assertFalse(same(reviewed, self.commit("changed")))
+
+    def test_binary_files_that_differ_are_told_apart_by_full_hashes(self):
+        Path("art.bin").write_bytes(b"\0" + b"a" * 100)
+        reviewed = self.head()
+        Path("art.bin").write_bytes(b"\0" + b"b" * 100)
+        changed = self.commit("changed")
+        self.assertNotEqual(m.own_change(reviewed), m.own_change(changed))
+        # The regression check: without --full-index only an abbreviated hash appears.
+        self.assertIn(self.sh("rev-parse", "HEAD:art.bin"), m.own_change(changed))
+
+    def commit_raw_name(self, name: bytes, folder: bytes = b""):
+        """A head commit adding a file named with the raw bytes `name`, at the top level or in
+        `folder` (which then holds only that file). Built with plumbing: a file system may refuse
+        such a name, but a commit can hold it."""
+        blob = self.sh("hash-object", "-w", "src/a.ts").encode()
+        def mktree(entries: bytes) -> bytes:
+            return subprocess.run(["git", "mktree", "-z"], input=entries, capture_output=True,
+                                  check=True).stdout.strip()
+        top = subprocess.run(["git", "ls-tree", "-z", "HEAD"], capture_output=True, check=True).stdout
+        entry = b"100644 blob " + blob + b"\t" + name + b"\0"
+        if folder:
+            top = b"".join(e + b"\0" for e in top.split(b"\0") if e and not e.endswith(b"\t" + folder))
+            entry = b"040000 tree " + mktree(entry) + b"\t" + folder + b"\0"
+        sha = self.sh("commit-tree", mktree(top + entry).decode(), "-p", "HEAD", "-m", "raw name")
+        self.sh("update-ref", self.REF, sha)
+        return sha
+
+    @staticmethod
+    def printed(*lines: str) -> str:
+        """`lines` printed to a strict UTF-8 stream (stricter than main()'s stdout): a leaked lone
+        surrogate raises here. Returns what was written."""
+        buf = io.BytesIO()
+        out = io.TextIOWrapper(buf, encoding="utf-8")
+        print(*lines, sep="\n", file=out)
+        out.flush()
+        return buf.getvalue().decode("utf-8")
+
+    def test_a_file_name_that_is_not_utf8_is_escaped_and_printable(self):
+        sha = self.commit_raw_name(b"caf\xe9.txt")
+        self.assertEqual(self.paths(sha), ["caf\\xe9.txt"])
+        p = pr(headRefOid=sha, comments=[review(sha=sha)])
+        m.use_git_files(p, self.REF)
+        text = self.printed(*m.reasons_not(p, BOT, []), *[f["path"] for f in p["files"]])
+        self.assertIn("caf\\xe9.txt", text)
+
+    def test_a_protected_path_that_is_not_utf8_is_still_refused(self):
+        sha = self.commit_raw_name(b"caf\xe9", folder=b".claude")
+        self.assertIn(".claude/caf\\xe9", self.paths(sha))
+        p = pr(headRefOid=sha, comments=[review(sha=sha)])
+        m.use_git_files(p, self.REF)
+        why = m.reasons_not(p, BOT, [])
+        self.assertTrue(any(".claude/caf\\xe9" in w for w in why), why)
+
+    def test_a_git_error_that_is_not_utf8_is_escaped_and_printable(self):
+        # stderr can echo a file name that is not UTF-8; the error reaches main()'s print.
+        failed = subprocess.CompletedProcess([], 128, stdout="", stderr="bad path caf\udce9.txt")
+        p = pr(headRefOid="a" * 40, comments=[review(sha="a" * 40)])
+        with mock.patch.object(m.subprocess, "run", return_value=failed):
+            m.use_git_files(p, self.REF)
+        self.assertIn("caf\\xe9.txt", p["filesError"])
+        self.assertIn("caf\\xe9.txt", self.printed(*m.reasons_not(p, BOT, [])))
+
+    def test_a_gh_error_that_is_not_utf8_is_escaped_and_printable(self):
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="no such caf\udce9")
+        with mock.patch.object(m.subprocess, "run", return_value=failed):
+            with self.assertRaises(RuntimeError) as e:
+                m.gh("pr", "view")
+        self.assertIn("caf\\xe9", self.printed(str(e.exception)))
+
     def test_a_rename_out_of_a_protected_folder_shows_the_old_path(self):
         Path("experiments").mkdir()
         self.sh("mv", ".claude/settings.json", "experiments/settings.json")

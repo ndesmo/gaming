@@ -184,16 +184,27 @@ def fix_issue(pr: dict, findings: list[str]) -> tuple[str, str]:
 
 
 def git(*args: str) -> str:
-    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+    # surrogateescape: output can hold bytes that are not UTF-8 (a Latin-1 file, a file name).
+    # It is lossless, so two outputs compare equal only when their bytes are equal; text meant
+    # for people must pass through `printable` first.
+    r = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8",
+                       errors="surrogateescape")
     if r.returncode:
-        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:200]}")
+        raise RuntimeError(f"git {' '.join(args[:2])}: {printable(r.stderr.strip()[:200])}")
     return r.stdout
+
+
+def printable(text: str) -> str:
+    """`text` read by `git`, with any byte that is not UTF-8 written as an escape (\\xe9), so it
+    can be printed or posted without an encoding error."""
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def own_change(commit: str) -> str:
     """The changes a commit makes against main (from where it left main): what a review saw."""
     base = git("merge-base", "origin/main", commit).strip()
-    return git("diff", "--no-color", "--no-ext-diff", base, commit)
+    # --full-index: two different binary files differ in their full blob hashes, not abbreviated ones.
+    return git("diff", "--no-color", "--no-ext-diff", "--full-index", base, commit)
 
 
 def make_same_change():
@@ -214,7 +225,7 @@ def changed_files(ref: str, head: str) -> list[dict]:
     if at != head:
         raise RuntimeError(f"the fetched head {at[:7]} is not the listed head {head[:7]}")
     out = git("diff", "--name-only", "--no-renames", "-z", f"origin/main...{ref}")
-    return [{"path": p} for p in out.split("\0") if p]
+    return [{"path": printable(p)} for p in out.split("\0") if p]
 
 
 def use_git_files(pr: dict, ref: str) -> None:
@@ -266,9 +277,11 @@ def pause_reason() -> str | None:
 
 
 def gh(*args: str) -> str:
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+    # GitHub's JSON is UTF-8, but stderr can echo local bytes: decode as `git` does, escape errors.
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
+                       errors="surrogateescape")
     if r.returncode:
-        raise RuntimeError(f"gh {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
+        raise RuntimeError(f"gh {' '.join(args[:2])}: {printable(r.stderr.strip()[:300])}")
     return r.stdout
 
 
@@ -304,7 +317,7 @@ def bulk_problems(number: int) -> list[str]:
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--reviewer", required=True, help="the critic identity's GitHub login")
     mode = ap.add_mutually_exclusive_group()
