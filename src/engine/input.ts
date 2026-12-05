@@ -1,7 +1,7 @@
 /**
  * Input as actions, sampled once per simulation tick.
  *
- * Devices (keyboard, mouse, gamepad) write raw state from DOM events; `sample()` turns it into an
+ * Devices (keyboard, mouse, gamepad, touch) write raw state from DOM events; `sample()` turns it into an
  * `InputFrame` of actions for one tick. Gameplay reads only InputFrames, never devices, so
  * rebinding, accessibility options and recorded input replay all live here. Tests drive the game
  * through real DOM keyboard and mouse events, the same path a player uses.
@@ -16,6 +16,8 @@ export interface InputFrame {
   look: { yaw: number; pitch: number };
   held: Record<Action, boolean>;
   pressed: Record<Action, boolean>;
+  /** A short touch on the view itself, not on a control: wakes the title, advances dialogue. */
+  tap?: boolean;
 }
 
 export interface Bindings {
@@ -40,6 +42,8 @@ const ACTIONS: Action[] = ['attack', 'dodge', 'interact', 'guard', 'target', 'pa
 const KEY_LOOK_SPEED = 2.4; // rad/s
 const PAD_LOOK_SPEED = 3.0;
 const PAD_DEADZONE = 0.18;
+/** Camera turn per CSS pixel of a touch drag, radians. */
+const TOUCH_LOOK = 0.0045;
 
 function emptyActions(): Record<Action, boolean> {
   return Object.fromEntries(ACTIONS.map((a) => [a, false])) as Record<Action, boolean>;
@@ -52,6 +56,11 @@ export class Input {
   private prevHeld = emptyActions();
   /** Presses that began and ended between two samples still count once. */
   private latched = emptyActions();
+  /**
+   * Raw touch state, written by the on-screen controls (src/ui/touch.ts): stick vector
+   * (x right, y forward), drag distance since the last sample in CSS px, held buttons.
+   */
+  readonly touch = { move: { x: 0, y: 0 }, drag: { x: 0, y: 0 }, held: new Set<Action>(), tap: false };
   mouseSensitivity = 0.0025;
   invertY = false;
   enabled = true;
@@ -59,7 +68,11 @@ export class Input {
   constructor(private target: HTMLElement, public bindings: Bindings = DEFAULT_BINDINGS) {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('blur', () => { this.down.clear(); this.clearTouch(); });
+    // Mouse events, not pointer events: pointerdown/pointerup fire only for the first button down
+    // and the last one up, so a second button (attack while guarding) would be missed and stick.
+    // A finger never reaches onMouseDown: the touch controls cancel every non-mouse pointerdown
+    // (src/ui/touch.ts), which stops the browser making compatibility mouse events for it.
     target.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', (e) => this.mouseDown.delete(e.button));
     window.addEventListener('mousemove', this.onMouseMove);
@@ -92,6 +105,22 @@ export class Input {
     }
   };
 
+  /** Let go of all touch state: stick, drag, held buttons and any pending tap. */
+  clearTouch(): void {
+    const t = this.touch;
+    t.move.x = t.move.y = t.drag.x = t.drag.y = 0;
+    t.held.clear();
+    t.tap = false;
+  }
+
+  /** A touch button went down or up. A press shorter than one tick still counts once. */
+  touchButton(a: Action, down: boolean): void {
+    if (down) {
+      if (!this.touch.held.has(a)) this.latched[a] = true;
+      this.touch.held.add(a);
+    } else this.touch.held.delete(a);
+  }
+
   private key(name: string): boolean {
     for (const [code, b] of Object.entries(this.bindings.keys)) if (b === name && this.down.has(code)) return true;
     return false;
@@ -112,6 +141,16 @@ export class Input {
     pitch -= this.mouseDelta.y * this.mouseSensitivity * (this.invertY ? -1 : 1);
     this.mouseDelta.x = this.mouseDelta.y = 0;
 
+    const t = this.touch;
+    for (const a of t.held) held[a] = true;
+    mx += t.move.x;
+    my += t.move.y;
+    yaw += t.drag.x * TOUCH_LOOK;
+    pitch -= t.drag.y * TOUCH_LOOK * (this.invertY ? -1 : 1);
+    t.drag.x = t.drag.y = 0;
+    const tap = t.tap;
+    t.tap = false;
+
     const pad = navigator.getGamepads?.().find((p) => p && p.connected);
     if (pad) {
       const dz = (v: number) => (Math.abs(v) < PAD_DEADZONE ? 0 : v);
@@ -131,7 +170,7 @@ export class Input {
       this.latched[a] = false;
     }
     this.prevHeld = held;
-    if (!this.enabled) return { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: emptyActions(), pressed: emptyActions() };
-    return { move: { x: mx, y: my }, look: { yaw, pitch }, held, pressed };
+    if (!this.enabled) return { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: emptyActions(), pressed: emptyActions(), tap: false };
+    return { move: { x: mx, y: my }, look: { yaw, pitch }, held, pressed, tap };
   }
 }

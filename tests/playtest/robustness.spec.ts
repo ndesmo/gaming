@@ -57,3 +57,28 @@ test('render budget at the busiest reference view', async ({ page }) => {
     expect(s.render.triangles, `triangles at (${x}, ${z})`).toBeLessThanOrEqual(200_000);
   }
 });
+
+test('mouse: guard (right) then strike (left), released in either order, never leaves guard stuck', async ({ page }) => {
+  const errors = await open(page);
+  await begin(page);
+  await checkpoint(page, { at: [-6, 18] });
+  const box = (await page.locator('canvas').first().boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (const order of [['right', 'left'], ['left', 'right']] as const) {
+    await page.mouse.down({ button: 'right' });
+    let s = await step(page, 6);
+    expect(s.player.guarding, 'right button guards').toBe(true);
+    await page.mouse.down({ button: 'left' });
+    await step(page, 6);
+    await page.mouse.up({ button: order[0] });
+    await page.mouse.up({ button: order[1] });
+    s = await step(page, 40);
+    expect(s.player.guarding, `released ${order.join(' then ')}: guard lets go`).toBe(false);
+  }
+  // A plain left click still strikes.
+  const since = (await events(page)).length;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await step(page, 30);
+  expect((await events(page)).slice(since).map((e) => e.type)).toContain('swing');
+  expect(errors).toEqual([]);
+});

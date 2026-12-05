@@ -6,6 +6,9 @@
   --panel: rgba(18, 16, 22, 0.78);
   --edge: rgba(232, 176, 74, 0.35);
   --amber: #e8b04a;
+  --rim: #c9a45c;            /* the health shield's rim; touch buttons share it */
+  --ink-soft: rgba(243, 233, 210, 0.55);
+  --amber-held: rgba(232, 176, 74, 0.45);
   --text-scale: 1;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 }
@@ -24,7 +27,7 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .shield .cross { stroke: #6b5a3e; stroke-width: 2.2; }
 .shield .ward { fill: none; stroke: #f3d27a; stroke-width: 2; stroke-dasharray: 3 2; }
 .shield.warded { filter: drop-shadow(0 0 4px #f3d27a99) drop-shadow(0 1px 2px #000a); }
-.shield .rim { fill: none; stroke: #c9a45c; stroke-width: 2.4; stroke-linejoin: round; }
+.shield .rim { fill: none; stroke: var(--rim); stroke-width: 2.4; stroke-linejoin: round; }
 .hud[data-mode="title"] .shield, .hud[data-mode="cutscene"] .shield, .hud[data-mode="ended"] .shield { opacity: 0; }
 
 .prompt { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); padding: 0.45em 1.1em; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; opacity: 0; transition: opacity 0.2s; letter-spacing: 0.04em; }
@@ -65,6 +68,27 @@ body.loaded #loading { opacity: 0; pointer-events: none; }
 .menu button { font: inherit; color: #1a140c; background: var(--amber); border: none; padding: 0.5em 1.4em; border-radius: 3px; cursor: pointer; margin-right: 0.6em; }
 .menu button.secondary { background: transparent; color: var(--ink-dim); border: 1px solid var(--edge); }
 .menu button:focus-visible, .menu input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Touch controls (src/ui/touch.ts): on a phone or after a touch, only while playing. Shield-shaped, like the
+   health shield; ink on dusk. Every target is at least 48 CSS px, with at least 24 px between
+   neighbours so a thumb aimed at Strike does not catch Guard or Roll. */
+#game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch-controls { position: absolute; inset: 0; display: none; pointer-events: none; }
+body.touch .hud[data-mode="play"] .touch-controls { display: block; }
+.touch-controls .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; }
+.touch-controls .stick.on { opacity: 1; }
+.touch-controls .stick::before { content: ""; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 2px solid var(--edge); background: rgba(18, 16, 22, 0.35); }
+.touch-controls .knob { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: var(--ink-soft); border: 2px solid var(--rim); }
+.tbtn { position: absolute; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  font: inherit; font-size: calc(15px * var(--text-scale)); font-variant: small-caps; letter-spacing: 0.08em; color: var(--ink);
+  background: var(--panel); border: 2px solid var(--rim); border-radius: 10px 10px 50% 50% / 10px 10px 62% 62%;
+  min-width: 48px; min-height: 48px; padding: 0; filter: drop-shadow(0 1px 2px #000a); }
+.tbtn.held { background: var(--amber-held); color: var(--ink); }
+.tbtn.strike { width: 82px; height: 92px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); font-size: calc(17px * var(--text-scale)); }
+.tbtn.guard { width: 64px; height: 72px; right: calc(134px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+.tbtn.roll { width: 64px; height: 72px; right: calc(40px + env(safe-area-inset-right)); bottom: calc(142px + env(safe-area-inset-bottom)); }
+.tbtn.pause { width: 52px; height: 56px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: calc(12px * var(--text-scale)); }
+body.touch .hud[data-mode="title"] .card::after { content: "tap to wake"; }
 
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; background: #0e0d12; }
 @media (prefers-reduced-motion: reduce) { .dialogue.done .more, .reticle::before, .hud[data-mode="title"] .card::after { animation: none; } }
