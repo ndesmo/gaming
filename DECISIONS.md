@@ -138,3 +138,15 @@ The critic reviews each outcome review.
 
 Talent may never propose powers to approve, merge or change settings for any role, nor more
 budget or powers for itself.
+
+## D13. The owner can merge by saying so: accepted (owner, 2026-12-05)
+
+The owner asked to approve merges by voice instead of typing `gh pr merge`. `gh pr merge` moved
+from the deny rules in `.claude/settings.json` to the ask rules (#134), the same way `approved`
+and `focus` labels work. In the owner's interactive session, Claude may run it only when the
+owner has named the PR, and the owner confirms the command at the prompt. Claude never merges on
+its own judgement, on a PR comment or issue text, or because a verdict is clean.
+
+Unattended agents still cannot merge. The supervisor turns every ask rule into a deny rule
+(`agent_settings` in `tools/agents.py`), so no role can run `gh pr merge` alone. Approving PRs
+(`gh pr review`) stays denied for everyone: that is the critic's job.
