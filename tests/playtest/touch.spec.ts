@@ -27,8 +27,10 @@ test('a phone player can wake, move, turn, strike, guard, roll and pause by touc
     document.getElementById('game')!.addEventListener('mousedown', () => { w.mouseDowns++; });
   });
 
-  // No touch yet: no touch layout.
-  expect(await page.evaluate(() => document.body.classList.contains('touch'))).toBe(false);
+  // A phone (only a coarse pointer): the touch layout is on before any touch, so the title asks
+  // for a tap, not a key.
+  expect(await page.evaluate(() => document.body.classList.contains('touch'))).toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.card')!, '::after').content)).toBe('"tap to wake"');
 
   // A tap on the title wakes the game; the touch layout appears.
   await page.touchscreen.tap(600, 200);
@@ -40,6 +42,11 @@ test('a phone player can wake, move, turn, strike, guard, roll and pause by touc
     expect(b, sel).not.toBeNull();
     expect(Math.min(b!.width, b!.height), `${sel} is a 48 px target`).toBeGreaterThanOrEqual(48);
   }
+  // Room for a thumb between Strike and its neighbours.
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+  const [st, gu, ro] = [await box('.tbtn.strike'), await box('.tbtn.guard'), await box('.tbtn.roll')];
+  expect(st.x - (gu.x + gu.width), 'gap guard | strike').toBeGreaterThanOrEqual(24);
+  expect(st.y - (ro.y + ro.height), 'gap roll / strike').toBeGreaterThanOrEqual(24);
 
   await checkpoint(page, { at: [-6, 18, 2.4], camYaw: 2.4 });
   s = await state(page);
@@ -160,5 +167,16 @@ test('a touch the browser cancels is not a tap', async ({ page }) => {
   await touch(cdp, 'touchCancel', []);
   const s = await step(page, 5);
   expect(s.mode, 'the title stays up').toBe('title');
+  expect(errors).toEqual([]);
+});
+
+test('on the title a slow, drifting press still wakes the game', async ({ page }) => {
+  const errors = await open(page);
+  const cdp = await page.context().newCDPSession(page);
+  await touch(cdp, 'touchStart', [{ x: 600, y: 200 }]);
+  for (let i = 1; i <= 5; i++) { await touch(cdp, 'touchMove', [{ x: 600 + i * 8, y: 200 + i * 4 }]); await page.waitForTimeout(80); }
+  await touch(cdp, 'touchEnd', []);
+  const s = await step(page, 5);
+  expect(s.mode, 'a 400 ms press that drifted 40 px wakes the title').toBe('play');
   expect(errors).toEqual([]);
 });

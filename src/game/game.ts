@@ -98,7 +98,7 @@ export class Game {
     this.stage.scene.add(this.world.group);
     this.input = new Input(opts.canvas);
     this.hud = new Hud(opts.overlay);
-    this.touch = new TouchControls(this.hud.root, opts.canvas, this.input);
+    this.touch = new TouchControls(this.hud.root, opts.canvas, this.input, () => this.mode === 'title');
     this.cam = new ThirdPersonCamera(this.stage.camera, this.physics, this.world.terrain);
 
     this.player = new Player({

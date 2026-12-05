@@ -7,10 +7,13 @@
  *   thumb if it slides past the rim.
  * - Right half of the view: drag to turn the camera.
  * - Buttons for the right thumb: strike, guard (held), roll; pause in the corner.
- * - A short touch on the view that does not move is a tap (wakes the title, advances dialogue).
+ * - A short touch on the view that does not move is a tap (advances dialogue). On the title any
+ *   touch that lifts (not one the browser cancels) wakes the game: a resting or drifting thumb
+ *   must not be ignored at the very first moment.
  *
- * The layout appears on the first touch and goes away on the first key press or mouse use
- * (`body.touch`, styled in style.css).
+ * The layout is on from the start on a device whose only pointer is coarse (a phone), so the title
+ * says "tap to wake" before the first tap; elsewhere it appears on the first touch. It follows the
+ * device used last: a key press or mouse use hides it (`body.touch`, styled in style.css).
  */
 import type { Action, Input } from '../engine/input';
 
@@ -60,7 +63,7 @@ export class TouchControls {
   private fingers = new Map<number, Finger>();
   private origin: Pt = { x: 0, y: 0 };
 
-  constructor(parent: HTMLElement, view: HTMLElement, private input: Input) {
+  constructor(parent: HTMLElement, view: HTMLElement, private input: Input, private anyLiftIsTap: () => boolean = () => false) {
     this.root = document.createElement('div');
     this.root.className = 'touch-controls';
     parent.appendChild(this.root);
@@ -72,6 +75,7 @@ export class TouchControls {
     this.root.appendChild(this.base);
     for (const b of BUTTONS) this.button(b.action, b.label, b.cls);
 
+    if (window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) this.show(true);
     // Which layout: the device that was used last. A pen counts as touch: it has no keys, and a
     // tablet pen user is better served by the on-screen buttons than by nothing.
     window.addEventListener('pointerdown', (e) => this.show(e.pointerType === 'touch' || e.pointerType === 'pen'), true);
@@ -152,7 +156,7 @@ export class TouchControls {
     const f = this.fingers.get(e.pointerId);
     if (!f) return;
     this.fingers.delete(e.pointerId);
-    if (canTap && !f.moved && e.timeStamp - f.t0 < TAP_MS) this.input.touch.tap = true;
+    if (canTap && (this.anyLiftIsTap() || (!f.moved && e.timeStamp - f.t0 < TAP_MS))) this.input.touch.tap = true;
     if (f.role === 'stick') {
       this.input.touch.move.x = this.input.touch.move.y = 0;
       this.base.classList.remove('on');
