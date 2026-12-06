@@ -680,7 +680,7 @@ export class Game {
       // Travel direction relative to facing, for the strafe's hip turn.
       const travelYaw = p.speed > 0.2 ? Math.atan2(p.vx, p.vz) - p.yaw : 0;
       this.figure.update(poseFor(p.state, p.speed, { combo: p.combo, guarding: p.guarding, lockedOn: this.lockTarget !== null }),
-        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)), p.bend, this.lookPoint());
+        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)), p.yawRate, this.lookPoint());
       return;
     }
     const run = Math.min(1, p.speed / TUNING.runSpeed);

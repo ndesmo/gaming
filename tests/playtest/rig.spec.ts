@@ -186,8 +186,7 @@ test('the player on the rig: leans into turns and looks at the keeper', async ({
   const side = (st: typeof s) => st.figure.head[0] * Math.cos(st.player.yaw) - st.figure.head[2] * Math.sin(st.player.yaw);
   let base = 0;
   for (let i = 0; i < 12; i++) { s = await step(page, 1); base += side(s) / 12; }
-  // A hard turn at a run: let go of forward and steer right on screen, a quarter turn.
-  await page.keyboard.up('KeyW');
+  // An ordinary diagonal correction at a run: keep forward and add right on screen (an eighth turn).
   await page.keyboard.down('KeyD');
   let peak = 0, peakSide = 0, yaw0 = s.player.yaw, peakShot = false;
   for (let i = 0; i < 16; i++) {
@@ -196,7 +195,7 @@ test('the player on the rig: leans into turns and looks at the keeper', async ({
     if (!peakShot && Math.abs(s.figure.lean) > 0.08) { peakShot = true; await shot('8-lean'); }
   }
   const swung = Math.atan2(Math.sin(s.player.yaw - yaw0), Math.cos(s.player.yaw - yaw0));
-  expect(Math.abs(swung)).toBeGreaterThan(1.2);
+  expect(Math.abs(swung)).toBeGreaterThan(0.5);
   expect(Math.sign(peak)).toBe(Math.sign(swung));
   expect(Math.abs(peak)).toBeGreaterThan(0.08);
   expect(Math.abs(peak)).toBeLessThanOrEqual(0.2 + 1e-6);
@@ -204,7 +203,7 @@ test('the player on the rig: leans into turns and looks at the keeper', async ({
   expect(Math.sign(peakSide)).toBe(Math.sign(swung));
   expect(Math.abs(peakSide)).toBeGreaterThan(0.05);
   s = await step(page, 30);
-  await page.keyboard.up('KeyD');
+  for (const k of ['KeyW', 'KeyD']) await page.keyboard.up(k);
   expect(Math.abs(s.figure.lean)).toBeLessThan(0.03);
   console.log(`lean: peak ${peak} rad, head ${peakSide.toFixed(3)} m to the inside, over a ${swung} rad swing`);
 
@@ -224,8 +223,8 @@ test('the player on the rig: leans into turns and looks at the keeper', async ({
   expect(off(s.player.yaw, bearing)).toBeGreaterThan(0.5);
   expect(off(face, bearing)).toBeLessThan(0.3);
   await shot('9-look-keeper');
-  // From the front, so the frame shows which way the face points.
-  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: -0.7 + Math.PI });
+  // From the keeper's side and ahead of the face, so one frame shows the face turned and whom it is turned to.
+  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: bearing + 1.3 });
   s = await step(page, 40);
   await shot('9b-look-keeper-front');
   // Out of range, the head comes back to centre.

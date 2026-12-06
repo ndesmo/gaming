@@ -97,46 +97,73 @@ describe('shared rig', () => {
   });
 });
 
-// #177: the lean is driven by the simulation's bend (how far the facing has to swing), per tick, so
-// it grows with the sharpness of the turn and the speed, and does not depend on the frame rate.
+// #177: the lean is driven by the simulation's turn rate (Player.yawRate, set per tick and held
+// between ticks), times speed, so a steady curve leans and holds it, a step turn leans while the
+// facing swings, and the frame rate does not change it.
 describe('lean into turns', () => {
   const noop = () => {};
   const off = new Proxy({}, { get: () => false }) as InputFrame['held'];
   const frame = (x: number, y: number): InputFrame => ({ move: { x, y }, look: { yaw: 0, pitch: 0 }, held: off, pressed: off });
-  /** Run straight, then steer `angle` radians to the side; returns the peak lean, signed, and the yaw swung. */
-  function turn(stick: number, angle: number, framesPerTick = 1) {
+  /**
+   * Runs the player the way the game does: render frames of `fps` with a fixed-tick accumulator in
+   * between (frames and ticks need not line up). `steer(tick)` gives the stick and the camera yaw.
+   * Returns the peak lean (signed), the lean held over the last `hold` ticks, the speed and the yaw swung.
+   */
+  function drive(steer: (t: number) => { x: number; y: number; cam: number }, ticks: number, fps = 60, hold = 0) {
     const p = new Player({ swing: noop, hitWindow: noop, dodged: noop, hurt: noop, blocked: noop, warded: noop, down: noop });
-    let lean = 0, peak = 0;
-    const tick = (x: number, y: number) => {
-      p.update(TICK, frame(x, y), 0, false);
-      for (let f = 0; f < framesPerTick; f++) {
-        lean = leanStep(lean, leanTarget(p.speed, p.bend), TICK / framesPerTick);
-        if (Math.abs(lean) > Math.abs(peak)) peak = lean;
+    let lean = 0, peak = 0, acc = 0, t = 0, held = Infinity;
+    const frameDt = 1 / fps, yaw0: number[] = [];
+    while (t < ticks) {
+      acc += frameDt;
+      while (acc >= TICK && t < ticks) {
+        const s = steer(t);
+        p.update(TICK, frame(s.x, s.y), s.cam, false);
+        acc -= TICK; t++;
+        if (t === 60) yaw0.push(p.yaw);
       }
-    };
-    for (let i = 0; i < 60; i++) tick(0, stick);
-    const straight = peak, yaw0 = p.yaw;
-    for (let i = 0; i < 40; i++) tick(-Math.sin(angle) * stick, Math.cos(angle) * stick);
-    return { straight, peak, speed: p.speed, swung: p.yaw - yaw0, after: lean };
+      lean = leanStep(lean, leanTarget(p.speed, p.yawRate), frameDt);
+      if (t > 60 && Math.abs(lean) > Math.abs(peak)) peak = lean;
+      if (t > ticks - hold) held = Math.min(held, Math.abs(lean));
+    }
+    return { peak, held, after: lean, speed: p.speed, swung: p.yaw - (yaw0[0] ?? 0) };
   }
-  it('leans by how sharp the turn is and how fast the player goes, toward the inside', () => {
+  /** Run straight for a second, then steer `angle` radians to the side for 40 ticks. */
+  const turn = (stick: number, angle: number, fps = 60) => drive(
+    (t) => t < 60 ? { x: 0, y: stick, cam: 0 } : { x: -Math.sin(angle) * stick, y: Math.cos(angle) * stick, cam: 0 }, 100, fps);
+  /** Run with forward held while the camera turns at `rate` rad/s: a steady curve. */
+  const curve = (rate: number, fps = 60) => drive((t) => ({ x: 0, y: 1, cam: t < 60 ? 0 : (t - 60) * rate * TICK }), 180, fps, 60);
+
+  it('leans into a step turn by how sharp it is and how fast the player goes, toward the inside', () => {
     const run90 = turn(1, Math.PI / 2), run45 = turn(1, Math.PI / 4), run180 = turn(1, Math.PI * 0.95);
     const walk90 = turn(0.28, Math.PI / 2), nudge = turn(1, 0.1);
-    console.log(`lean peaks (rad): run 180 ${run180.peak.toFixed(3)}, run 90 ${run90.peak.toFixed(3)}, run 45 ${run45.peak.toFixed(3)}, ` +
+    console.log(`step-turn lean peaks (rad): run 180 ${run180.peak.toFixed(3)}, run 90 ${run90.peak.toFixed(3)}, run 45 ${run45.peak.toFixed(3)}, ` +
       `walk ${walk90.speed.toFixed(2)} m/s 90 ${walk90.peak.toFixed(3)}, run 0.1 ${nudge.peak.toFixed(3)}`);
-    expect(run90.straight).toBe(0);
     expect(Math.sign(run90.peak)).toBe(Math.sign(run90.swung));
     expect(Math.abs(run90.swung)).toBeCloseTo(Math.PI / 2, 3);
     expect(Math.abs(run180.peak)).toBeLessThanOrEqual(LEAN.max);
-    expect(Math.abs(run180.peak)).toBeGreaterThan(Math.abs(run90.peak));
-    expect(Math.abs(run90.peak)).toBeGreaterThan(0.1);
-    expect(Math.abs(run90.peak)).toBeGreaterThan(Math.abs(run45.peak) * 1.15);
+    // A near-reversal brakes through low ground speed, so it leans less than a quarter turn, but
+    // still more than a diagonal.
+    expect(Math.abs(run180.peak)).toBeGreaterThan(Math.abs(run45.peak));
+    expect(Math.abs(run90.peak)).toBeGreaterThan(Math.abs(run45.peak));
+    expect(Math.abs(run45.peak)).toBeGreaterThan(0.08);
     expect(Math.abs(walk90.peak)).toBeLessThan(Math.abs(run90.peak) * 0.6);
-    expect(Math.abs(nudge.peak)).toBeLessThan(0.03);
+    expect(Math.abs(nudge.peak)).toBeLessThan(0.04);
     expect(Math.abs(run90.after)).toBeLessThan(0.01);
   });
-  it('leans the same at 60, 120 and 240 frames per second', () => {
-    const at60 = turn(1, Math.PI / 2, 1).peak;
-    for (const n of [2, 4]) expect(Math.abs(turn(1, Math.PI / 2, n).peak - at60)).toBeLessThan(0.1 * Math.abs(at60));
+  it('leans into a steady curve at a run, and holds it while the curve lasts', () => {
+    const c1 = curve(1), c2 = curve(2), c3 = curve(3);
+    console.log(`steady-curve lean held (rad): 1 rad/s ${c1.held.toFixed(3)}, 2 rad/s ${c2.held.toFixed(3)}, 3 rad/s ${c3.held.toFixed(3)}`);
+    expect(Math.sign(c2.peak)).toBe(Math.sign(c2.swung));
+    expect(c1.held).toBeGreaterThan(0.05);
+    expect(c2.held).toBeGreaterThan(0.08);
+    expect(c3.held).toBeGreaterThan(c2.held);
+    expect(c3.held).toBeLessThanOrEqual(LEAN.max);
+  });
+  it('leans the same whatever the frame rate, with frames and ticks interleaved as in the game', () => {
+    const s60 = turn(1, Math.PI / 2).peak, c60 = curve(2).held;
+    for (const fps of [30, 75, 144, 240]) {
+      expect(Math.abs(turn(1, Math.PI / 2, fps).peak - s60)).toBeLessThan(0.1 * Math.abs(s60));
+      expect(Math.abs(curve(2, fps).held - c60)).toBeLessThan(0.1 * c60);
+    }
   });
 });

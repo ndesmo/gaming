@@ -28,8 +28,8 @@
  *
  * Procedural layers (#148), on top of the mixer:
  * - Lean into turns: while the legs run (walk, run, sprint), the whole figure rolls about its feet
- *   toward the inside of the turn, by ground speed times how far the facing has to swing (the
- *   simulation's `bend`, set per tick), capped; it leans in quickly and straightens more slowly (LEAN).
+ *   toward the inside of the turn, by ground speed times how fast the facing turns (the
+ *   simulation's `yawRate`, set per tick), capped; it leans in quickly and straightens more slowly (LEAN).
  * - Head look-at: given a point (the locked-on briar, or someone near enough to talk to), the head
  *   turns and tips toward it within a neck's reach (LOOK), and lets go when the point is behind the
  *   shoulder. Off during swings, rolls and flinches, so the blows keep their own head.
@@ -68,18 +68,21 @@ const CHOP = { up: [0, 1, -0.12], down: [0.7, 0.12, 1], raise: [0, 0.35], fall: 
 const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32, ease: 6.5 } as const;
 
 /**
- * Lean into turns. The wanted roll, radians, is `max * tanh(speed * bend / full)`: ground speed,
- * m/s, times how far the facing has to swing toward the steering, radians. The facing itself always
- * turns at the simulation's fixed rate, so the bend, not the turn rate, says how sharp a turn is: a
- * walk or a slight correction barely leans, a hard reversal at a run leans the most. `rise` and
- * `fall` are how fast the roll goes in and comes back (1/s): the facing catches up within a few
- * ticks, and the slower fall lets the lean be seen after it has.
+ * Lean into turns. The wanted roll, radians, is `max * tanh(speed * yawRate / full)`: ground speed,
+ * m/s, times how fast the facing turned on the last tick, rad/s (m/s times rad/s is the sideways
+ * acceleration, m/s^2). A steady curve at a run leans and holds it; a walk or a slight correction
+ * barely leans. The turn rate counts only up to `turn` (rad/s): on a step turn the facing swings at
+ * the simulation's 14 rad/s, faster than a body could lean into, so a step turn leans like the
+ * tightest curve for as long as the facing is still swinging, and a reversal leans longer, and so
+ * further, than a diagonal. `rise` and `fall` are how fast the roll goes in and comes
+ * back (1/s): the slower fall lets a short step turn's lean be seen after the facing has caught up.
  */
-export const LEAN = { max: 0.2, full: 4, rise: 26, fall: 5 } as const;
+export const LEAN = { max: 0.2, full: 14, turn: 5, rise: 12, fall: 5 } as const;
 
 /** The roll the lean heads for, radians (positive toward the figure's +x, the inside of a +yaw turn). */
-export function leanTarget(speed: number, bend: number): number {
-  return LEAN.max * Math.tanh(speed * bend / LEAN.full);
+export function leanTarget(speed: number, yawRate: number): number {
+  const rate = Math.max(-LEAN.turn, Math.min(LEAN.turn, yawRate));
+  return LEAN.max * Math.tanh(speed * rate / LEAN.full);
 }
 
 /** The lean after `dt` seconds following `want`: quick in, slower out. */
@@ -228,11 +231,11 @@ export class PlayerFigure {
   /**
    * Pose for this frame. `stateTime` is the simulation's time in the current state; `speed` is
    * ground speed, m/s; `travelYaw` is the direction of travel relative to facing, radians (0
-   * ahead, positive toward +x); `dt` is the frame's duration; `bend` is how far the facing had to swing on
-   * the last tick (Player.bend), for the lean; `lookAt` is a world point for the head to turn toward, or null.
+   * ahead, positive toward +x); `dt` is the frame's duration; `yawRate` is how fast the facing turned on
+   * the last tick, rad/s (Player.yawRate), for the lean; `lookAt` is a world point for the head to turn toward, or null.
    */
   update(requested: RigPose, speed: number, stateTime: number, dt: number, travelYaw = 0,
-    bend = 0, lookAt: THREE.Vector3 | null = null): void {
+    yawRate = 0, lookAt: THREE.Vector3 | null = null): void {
     if (!this.mixer) return;
     // A pose whose clip is missing falls back to the idle, with the idle's own timing.
     const pose = this.actions.has(requested) ? requested : 'idle';
@@ -268,8 +271,8 @@ export class PlayerFigure {
     } else {
       next.timeScale = spec.loop ? dir * Math.max(0.4, loopRate(pose, speed)) : 1;
     }
-    // Lean: from the simulation's bend, which holds between ticks, so the frame rate does not change it.
-    if (dt > 0) this.lean = leanStep(this.lean, LEANING.has(pose) ? leanTarget(speed, bend) : 0, dt);
+    // Lean: from the simulation's turn rate, which holds between ticks, so the frame rate does not change it.
+    if (dt > 0) this.lean = leanStep(this.lean, LEANING.has(pose) ? leanTarget(speed, yawRate) : 0, dt);
     // Rolling about the forward axis by -lean tips the head toward +x; the root's origin is the feet.
     this.root.rotation.z = -this.lean;
     this.mixer.update(dt);
