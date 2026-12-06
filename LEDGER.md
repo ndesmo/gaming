@@ -19,7 +19,7 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 | Content validation (schemas, references, orphan flags) | tested | [verified: npm run validate; core.test.ts] |
 | Glade prototype, start to end | tested | [verified: slice.spec.ts "the whole slice" (about 47 s of simulated play)] |
 | Placeholder audio (synthesised ambience and cues) | implemented | none: placeholder only |
-| Touch controls: floating stick, camera drag, action buttons, contextual action, safe areas, portrait hint | implemented | [verified: tests/playtest/touch.spec.ts]; the whole slice by touch is not yet tested (#132) |
+| Touch controls: floating stick, camera drag, action buttons, contextual action, safe areas, portrait hint | tested | [verified: tests/playtest/touch.spec.ts (incl. cutscene skip by tap, :205); tests/playtest/touch-slice.spec.ts, the whole slice by touch alone (fad1dae, #132)] [measured: touch-slice.spec.ts passed alone on b8bfcda, critic run on PR #171]; no lock-on by touch yet (#142) |
 | Health as a quartered heraldic shield (replaces hearts) | tested | [verified: core.test.ts "the health shield" (cracked quarters drawn by shape; ward ring); v2 to v3 save migration] |
 | A secret wards the shield against the next blow (replaces the heart container) | tested | [verified: core.test.ts ward test; slice.spec.ts counting-stone test checks the ward and the HUD label] |
 | Direction F, *the Becalmed* (fort by the sea) | proposed | [proposal: design/directions.md] |
@@ -30,9 +30,9 @@ as in [`QUALITY.md`](QUALITY.md). Newest entries first within each section.
 |---|---|---|
 | Weakest thing (critique 2026-12-04): the one puzzle has a single, signposted answer and asks for no reasoning (#25) | major | [agent-judgment: content/regions/glade.json socket positions; content/dialogue/keeper.json; slice.spec.ts "the whole slice" walks straight to it] |
 | The puzzle's shadow, seal and sockets do not read in the `dim-ring` view (#25) | major | [observed: `npm run capture` dim-ring.png, local run 2026-12-04] |
-| The build sometimes fails to load within 60 s under full-suite load, so playtests and captures fail intermittently and can shoot the loading screen (#104; duplicates #103, #87, #48, #101) | major | [observed: playtests/2026-12-04-main-recheck-load-timeouts.md, 1 fail in 16 tests; capture glade view timed out once] |
+| Playtests that pass alone fail under full-suite load, so the suite is not yet a trustworthy signal: the build sometimes fails to load within 60 s and captures can shoot the loading screen (#104; duplicates #103, #87, #48, #101); damaged-save boot (#166); two touch tests (#164) | major | [observed: playtests/2026-12-04-main-recheck-load-timeouts.md, 1 fail in 16 tests; capture glade view timed out once] [measured: playtests/2026-12-06-main-docs-only.md, 33 passed, 1 failed (#166); playtests/2026-12-05-main-after-role-change.md, 32 passed, 2 failed in touch.spec.ts (#164); each passes alone] |
 | Rendering is not interpolated between ticks, so motion steps at 60 Hz on faster displays (#21) | major | [agent-judgment: src/game/game.ts:126-127 drops alpha; prevPos never read] |
-| Pause menu: changing a second option reverts the first (#22) | major | [agent-judgment: src/ui/hud.ts:122,128] |
+| Pause menu: changing a second option reverted the first (#22); the code looks fixed (a365675) but no playtest changes two options in one visit, so the fix is unproven | minor | [agent-judgment: src/ui/hud.ts showMenu rebuilds options on each change; #22 acceptance playtest not written] |
 | A failed save write freezes the game (unguarded write inside the tick; loop stops on any throw) (#23) | major | [agent-judgment: src/game/save.ts; src/engine/loop.ts:37-45] |
 | Input cannot be remapped; prompts always name keyboard keys (#24) | major | [agent-judgment: src/engine/input.ts; src/game/game.ts:389; QUALITY.md 9] |
 | Loaded saves are not shape-checked after migration | minor | [agent-judgment: src/game/save.ts] |
