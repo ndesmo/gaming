@@ -26,6 +26,14 @@
  *   upright silhouette, where step 1 coils low behind the shoulder), then on the strike it chops
  *   down ahead while the hips drop and step in, the chest pitches over the blow and the feet spread.
  *
+ * Procedural layers (#148), on top of the mixer:
+ * - Lean into turns: while the legs run (walk, run, sprint), the whole figure rolls about its feet
+ *   toward the inside of the turn, by ground speed times how fast the facing turns (the
+ *   simulation's `yawRate`, set per tick), capped; it leans in quickly and straightens more slowly (LEAN).
+ * - Head look-at: given a point (the locked-on briar, or someone near enough to talk to), the head
+ *   turns and tips toward it within a neck's reach (LOOK), and lets go when the point is behind the
+ *   shoulder. Off during swings, rolls and flinches, so the blows keep their own head.
+ *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
  */
@@ -59,6 +67,39 @@ const CHOP = { up: [0, 1, -0.12], down: [0.7, 0.12, 1], raise: [0, 0.35], fall: 
  */
 const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32, ease: 6.5 } as const;
 
+/**
+ * Lean into turns. The wanted roll, radians, is `max * tanh(speed * yawRate / full)`: ground speed,
+ * m/s, times how fast the facing turned on the last tick, rad/s (m/s times rad/s is the sideways
+ * acceleration, m/s^2). A steady curve at a run leans and holds it; a walk or a slight correction
+ * barely leans. The turn rate counts only up to `turn` (rad/s): on a step turn the facing swings at
+ * the simulation's 14 rad/s, faster than a body could lean into, so a step turn leans like the
+ * tightest curve for as long as the facing is still swinging, and a reversal leans longer, and so
+ * further, than a diagonal. `rise` and `fall` are how fast the roll goes in and comes
+ * back (1/s): the slower fall lets a short step turn's lean be seen after the facing has caught up.
+ */
+export const LEAN = { max: 0.2, full: 14, turn: 5, rise: 12, fall: 5 } as const;
+
+/** The roll the lean heads for, radians (positive toward the figure's +x, the inside of a +yaw turn). */
+export function leanTarget(speed: number, yawRate: number): number {
+  const rate = Math.max(-LEAN.turn, Math.min(LEAN.turn, yawRate));
+  return LEAN.max * Math.tanh(speed * rate / LEAN.full);
+}
+
+/** The lean after `dt` seconds following `want`: quick in, slower out. */
+export function leanStep(lean: number, want: number, dt: number): number {
+  const rate = Math.abs(want) > Math.abs(lean) || want * lean < 0 ? LEAN.rise : LEAN.fall;
+  return lean + (want - lean) * (1 - Math.exp(-rate * dt));
+}
+
+/**
+ * Head look-at: the most the head turns (yaw) and tips (pitch), radians; past `giveUp` of yaw the
+ * point is behind the shoulder and the head lets go; `rate` is how fast it follows (1/s); `range`
+ * is how near, metres, someone must be to be looked at.
+ */
+export const LOOK = { yawMax: 1.0, pitchMax: 0.45, giveUp: 1.9, rate: 6, range: 7 } as const;
+const LEANING: ReadonlySet<RigPose> = new Set(['walk', 'run', 'sprint']);
+const LOOKING: ReadonlySet<RigPose> = new Set(['idle', 'walk', 'run', 'sprint', 'strafe', 'guard', 'talk']);
+
 const SKIN_BONES = /^DEF-(head|neck|hand|f_|thumb)/;
 const LEG_BONES = /^DEF-(thigh|shin)/;
 const SHOE_BONES = /^DEF-(foot|toe)/;
@@ -90,6 +131,10 @@ export class PlayerFigure {
   private back = false;
   /** Current hip turn from the chest while strafing, radians; 0 otherwise. */
   legYaw = 0;
+  /** Current roll into the turn, radians (positive leans toward the figure's +x side). */
+  lean = 0;
+  /** Current head turn toward the look point, radians: [yaw (toward +x), pitch (up)]. */
+  readonly look: [number, number] = [0, 0];
 
   constructor() {
     this.root.visible = false;
@@ -186,9 +231,11 @@ export class PlayerFigure {
   /**
    * Pose for this frame. `stateTime` is the simulation's time in the current state; `speed` is
    * ground speed, m/s; `travelYaw` is the direction of travel relative to facing, radians (0
-   * ahead, positive toward +x); `dt` is the frame's duration.
+   * ahead, positive toward +x); `dt` is the frame's duration; `yawRate` is how fast the facing turned on
+   * the last tick, rad/s (Player.yawRate), for the lean; `lookAt` is a world point for the head to turn toward, or null.
    */
-  update(requested: RigPose, speed: number, stateTime: number, dt: number, travelYaw = 0): void {
+  update(requested: RigPose, speed: number, stateTime: number, dt: number, travelYaw = 0,
+    yawRate = 0, lookAt: THREE.Vector3 | null = null): void {
     if (!this.mixer) return;
     // A pose whose clip is missing falls back to the idle, with the idle's own timing.
     const pose = this.actions.has(requested) ? requested : 'idle';
@@ -224,8 +271,44 @@ export class PlayerFigure {
     } else {
       next.timeScale = spec.loop ? dir * Math.max(0.4, loopRate(pose, speed)) : 1;
     }
+    // Lean: from the simulation's turn rate, which holds between ticks, so the frame rate does not change it.
+    if (dt > 0) this.lean = leanStep(this.lean, LEANING.has(pose) ? leanTarget(speed, yawRate) : 0, dt);
+    // Rolling about the forward axis by -lean tips the head toward +x; the root's origin is the feet.
+    this.root.rotation.z = -this.lean;
     this.mixer.update(dt);
     this.applyLook(clipTime === null ? 0 : stateTime);
+    this.aimHead(LOOKING.has(pose) ? lookAt : null, dt);
+  }
+
+  /** Turn the head toward `at` (world), within LOOK's reach, eased; null lets it go. */
+  private aimHead(at: THREE.Vector3 | null, dt: number): void {
+    if (!this.head) return;
+    let yaw = 0, pitch = 0;
+    if (at) {
+      this.root.updateWorldMatrix(true, true);
+      const from = this.root.worldToLocal(this.head.getWorldPosition(_v1));
+      const to = this.root.worldToLocal(_v2.copy(at)).sub(from);
+      const y = Math.atan2(to.x, to.z);
+      if (Math.abs(y) < LOOK.giveUp) {
+        yaw = Math.max(-LOOK.yawMax, Math.min(LOOK.yawMax, y));
+        pitch = Math.max(-LOOK.pitchMax, Math.min(LOOK.pitchMax, Math.atan2(to.y, Math.hypot(to.x, to.z))));
+      }
+    }
+    if (dt > 0) {
+      const k = 1 - Math.exp(-LOOK.rate * dt);
+      this.look[0] += (yaw - this.look[0]) * k;
+      this.look[1] += (pitch - this.look[1]) * k;
+    }
+    if (Math.abs(this.look[0]) < 1e-3 && Math.abs(this.look[1]) < 1e-3) return;
+    // In world terms: tip about the figure's side axis, then turn about its up axis; the head's
+    // rotation becomes P^-1 * turn * P * head, P its parent's world rotation.
+    const r = this.root.getWorldQuaternion(_q1);
+    const turn = _q2.setFromAxisAngle(_v1.set(0, 1, 0).applyQuaternion(r), this.look[0])
+      .multiply(_q3.setFromAxisAngle(_v2.set(1, 0, 0).applyQuaternion(r), -this.look[1]));
+    const parent = this.head.parent!;
+    parent.updateWorldMatrix(true, false);
+    const p = parent.getWorldQuaternion(_q3);
+    this.head.quaternion.premultiply(_q4.copy(p).invert().multiply(turn).multiply(p));
   }
 
   /** The clips key every bone's scale and rotation, so the look goes on after the mixer. */
@@ -310,6 +393,18 @@ export class PlayerFigure {
   private weight(pose: RigPose): number {
     const a = this.actions.get(pose);
     return a && a.isScheduled() ? a.getEffectiveWeight() : 0;
+  }
+
+  /**
+   * For tests, the rendered pose in world terms: the head's offset from the feet (metres, x y z) and
+   * the face's forward direction on the ground (x z, unit), from the head bone's +z.
+   */
+  headProbe(): number[] {
+    if (!this.head) return [0, 0, 0, 0, 0];
+    this.root.updateWorldMatrix(true, true);
+    const off = this.head.getWorldPosition(_v1).sub(this.root.getWorldPosition(_v2));
+    const f = _v2.set(0, 0, 1).applyQuaternion(this.head.getWorldQuaternion(_q1)).setY(0).normalize();
+    return [off.x, off.y, off.z, f.x, f.z];
   }
 
   /** The sword's tip in the player's frame (metres; +z ahead, +y up), for tests. */
