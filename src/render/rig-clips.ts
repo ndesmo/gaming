@@ -152,3 +152,17 @@ export function oneShotRate(pose: RigPose): number {
   if (lead === null || mark === undefined) return 1;
   return (mark - (s.startAt ?? 0)) / lead;
 }
+
+/**
+ * Lean into turns. Roll, radians, is `max * tanh(speed * demand / full)`, where `demand` is how far
+ * facing still has to turn (the simulation's Player.turnDemand, per tick, so the display's frame
+ * rate does not change it): m/s times radians, so a walk barely leans, a run's small correction
+ * leans a little and a hard turn at a run leans the most. Facing turns in a few ticks (TUNING.turnRate), so the body leans in fast
+ * (`rate`, 1/s) and settles slowly (`settle`), carrying the turn's weight past its last tick.
+ */
+export const LEAN = { max: 0.2, full: 4, rate: 25, settle: 4 } as const;
+
+/** The roll, radians (toward +x for a positive demand), the figure leans toward at this speed and turn demand. */
+export function leanFor(speed: number, turnDemand: number): number {
+  return LEAN.max * Math.tanh(speed * turnDemand / LEAN.full);
+}

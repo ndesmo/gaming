@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CLIP_STRIKE, MOVE_SPLITS, RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotRate, oneShotTime, poseFor } from '../../src/render/rig-clips';
-import { TUNING } from '../../src/game/player';
+import { CLIP_STRIKE, LEAN, leanFor, MOVE_SPLITS, RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotRate, oneShotTime, poseFor } from '../../src/render/rig-clips';
+import { Player, TUNING } from '../../src/game/player';
 
 const gltfPath = join('assets', RIG_URL);
 const gltf = JSON.parse(readFileSync(gltfPath, 'utf8')) as {
@@ -91,5 +91,34 @@ describe('shared rig', () => {
     }
     expect(loopRate('strafe', TUNING.strafeSpeed)).toBeLessThan(1.9);
     expect(loopRate('walk', MOVE_SPLITS.walk - 0.01)).toBeLessThan(1.9);
+  });
+});
+
+describe('lean into turns (#148)', () => {
+  it('grows with speed and with how hard the turn is, and stays under the cap', () => {
+    const quarter = Math.PI / 2;
+    const walkHard = leanFor(1.5, quarter), runSmall = leanFor(TUNING.runSpeed, 0.2), runHard = leanFor(TUNING.runSpeed, quarter);
+    expect(runSmall).toBeLessThan(runHard / 2);
+    expect(walkHard).toBeLessThan(runHard * 0.6);
+    expect(runHard).toBeGreaterThan(0.15);
+    expect(leanFor(TUNING.runSpeed, Math.PI)).toBeLessThanOrEqual(LEAN.max);
+    expect(leanFor(TUNING.runSpeed, -quarter)).toBeCloseTo(-runHard);
+  });
+
+  it('takes the turn from the simulation tick, and a teleport is not a turn', () => {
+    const noop = () => {};
+    const p = new Player({ swing: noop, hitWindow: noop, dodged: noop, hurt: noop, blocked: noop, warded: noop, down: noop });
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const frame = (x: number, y: number) => ({ move: { x, y }, look: { yaw: 0, pitch: 0 }, held: { ...none }, pressed: { ...none } });
+    for (let i = 0; i < 30; i++) p.update(1 / 60, frame(0, 1), 0, false);
+    expect(Math.abs(p.turnDemand)).toBeLessThan(1e-6);
+    p.update(1 / 60, frame(-1, 0), 0, false);        // steer a quarter turn to screen-right
+    expect(Math.abs(p.turnDemand)).toBeCloseTo(Math.PI / 2, 1);
+    let ticks = 1;
+    while (Math.abs(p.turnDemand) > 1e-6 && ticks < 60) { p.update(1 / 60, frame(-1, 0), 0, false); ticks++; }
+    expect(ticks).toBeLessThan(20);
+    p.yaw += 2;                                       // set from outside (respawn, resume)
+    p.update(1 / 60, frame(0, 0), 0, false);
+    expect(p.turnDemand).toBe(0);
   });
 });

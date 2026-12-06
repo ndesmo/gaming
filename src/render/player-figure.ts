@@ -28,7 +28,7 @@
  *
  * Procedural layers (#148), on top of the mixer:
  * - Lean into turns: while the legs run (walk, run, sprint), the whole figure rolls about its feet
- *   toward the inside of the turn, by ground speed times turn rate, eased in and capped (LEAN).
+ *   toward the inside of the turn, by ground speed times how far facing still turns (per sim tick), eased and capped (LEAN).
  * - Head look-at: given a point (the locked-on briar, or someone near enough to talk to), the head
  *   turns and tips toward it within a neck's reach (LOOK), and lets go when the point is behind the
  *   shoulder. Off during swings, rolls and flinches, so the blows keep their own head.
@@ -39,7 +39,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PALETTE } from './palette';
-import { RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotTime, type RigPose } from './rig-clips';
+import { RIG_CLIPS, RIG_POSES, RIG_URL, LEAN, leanFor, loopRate, oneShotLeadIn, oneShotTime, type RigPose } from './rig-clips';
 
 /** The mannequin is 1.83 m; the player is a child of about 1.45 m (design/ART_DIRECTION.md). */
 export const PLAYER_RIG_SCALE = 0.8;
@@ -67,16 +67,11 @@ const CHOP = { up: [0, 1, -0.12], down: [0.7, 0.12, 1], raise: [0, 0.35], fall: 
 const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32, ease: 6.5 } as const;
 
 /**
- * Lean into turns. Roll, radians, is `max * tanh(speed * turnRate / full)` (m/s times rad/s, so a
- * walk barely leans and a sharp turn at a run leans the most); `rate` is how fast it follows (1/s).
- */
-export const LEAN = { max: 0.2, full: 14, rate: 9 } as const;
-/**
  * Head look-at: the most the head turns (yaw) and tips (pitch), radians; past `giveUp` of yaw the
  * point is behind the shoulder and the head lets go; `rate` is how fast it follows (1/s); `range`
  * is how near, metres, someone must be to be looked at.
  */
-export const LOOK = { yawMax: 1.0, pitchMax: 0.45, giveUp: 1.9, rate: 6, range: 7 } as const;
+export const LOOK = { yawMax: 1.0, pitchMax: 0.45, giveUp: 1.9, rate: 6, release: 18, range: 7 } as const;
 const LEANING: ReadonlySet<RigPose> = new Set(['walk', 'run', 'sprint']);
 const LOOKING: ReadonlySet<RigPose> = new Set(['idle', 'walk', 'run', 'sprint', 'strafe', 'guard', 'talk']);
 
@@ -115,7 +110,6 @@ export class PlayerFigure {
   lean = 0;
   /** Current head turn toward the look point, radians: [yaw (toward +x), pitch (up)]. */
   readonly look: [number, number] = [0, 0];
-  private lastYaw: number | null = null;
 
   constructor() {
     this.root.visible = false;
@@ -216,7 +210,7 @@ export class PlayerFigure {
    * lean; `lookAt` is a world point for the head to turn toward, or null.
    */
   update(requested: RigPose, speed: number, stateTime: number, dt: number, travelYaw = 0,
-    yaw = 0, lookAt: THREE.Vector3 | null = null): void {
+    turnDemand = 0, lookAt: THREE.Vector3 | null = null): void {
     if (!this.mixer) return;
     // A pose whose clip is missing falls back to the idle, with the idle's own timing.
     const pose = this.actions.has(requested) ? requested : 'idle';
@@ -252,22 +246,22 @@ export class PlayerFigure {
     } else {
       next.timeScale = spec.loop ? dir * Math.max(0.4, loopRate(pose, speed)) : 1;
     }
-    // Lean: turn rate from the facing's change this frame (none on a still frame or the first).
-    const turn = this.lastYaw === null || dt <= 0 ? 0 : wrapAngle(yaw - this.lastYaw) / dt;
-    this.lastYaw = yaw;
+    // Lean: by speed times how far facing is still turning, as the last tick left it.
     if (dt > 0) {
-      const want = LEANING.has(pose) ? LEAN.max * Math.tanh(speed * turn / LEAN.full) : 0;
-      this.lean += (want - this.lean) * (1 - Math.exp(-LEAN.rate * dt));
+      const want = LEANING.has(pose) ? leanFor(speed, turnDemand) : 0;
+      const leaningIn = Math.abs(want) > Math.abs(this.lean) && want * this.lean >= 0;
+      this.lean += (want - this.lean) * (1 - Math.exp(-(leaningIn ? LEAN.rate : LEAN.settle) * dt));
     }
     // Rolling about the forward axis by -lean tips the head toward +x; the root's origin is the feet.
     this.root.rotation.z = -this.lean;
     this.mixer.update(dt);
     this.applyLook(clipTime === null ? 0 : stateTime);
-    this.aimHead(LOOKING.has(pose) ? lookAt : null, dt);
+    const looking = LOOKING.has(pose);
+    this.aimHead(looking ? lookAt : null, dt, !looking);
   }
 
   /** Turn the head toward `at` (world), within LOOK's reach, eased; null lets it go. */
-  private aimHead(at: THREE.Vector3 | null, dt: number): void {
+  private aimHead(at: THREE.Vector3 | null, dt: number, release: boolean): void {
     if (!this.head) return;
     let yaw = 0, pitch = 0;
     if (at) {
@@ -275,13 +269,15 @@ export class PlayerFigure {
       const from = this.root.worldToLocal(this.head.getWorldPosition(_v1));
       const to = this.root.worldToLocal(_v2.copy(at)).sub(from);
       const y = Math.atan2(to.x, to.z);
-      if (Math.abs(y) < LOOK.giveUp) {
-        yaw = Math.max(-LOOK.yawMax, Math.min(LOOK.yawMax, y));
-        pitch = Math.max(-LOOK.pitchMax, Math.min(LOOK.pitchMax, Math.atan2(to.y, Math.hypot(to.x, to.z))));
-      }
+      // Full reach up to yawMax, fading to nothing at giveUp, so a point passing behind the
+      // shoulder lets the head go smoothly instead of snapping it back a radian.
+      const fade = Math.max(0, Math.min(1, (LOOK.giveUp - Math.abs(y)) / (LOOK.giveUp - LOOK.yawMax)));
+      yaw = Math.max(-LOOK.yawMax, Math.min(LOOK.yawMax, y)) * fade;
+      pitch = Math.max(-LOOK.pitchMax, Math.min(LOOK.pitchMax, Math.atan2(to.y, Math.hypot(to.x, to.z)))) * fade;
     }
     if (dt > 0) {
-      const k = 1 - Math.exp(-LOOK.rate * dt);
+      // A swing, roll or flinch takes the head back fast; otherwise it follows gently.
+      const k = 1 - Math.exp(-(release ? LOOK.release : LOOK.rate) * dt);
       this.look[0] += (yaw - this.look[0]) * k;
       this.look[1] += (pitch - this.look[1]) * k;
     }
@@ -426,6 +422,20 @@ export class PlayerFigure {
       }
     }
     return [x0, y0, x1, y1];
+  }
+
+  /**
+   * For tests, the rendered pose's geometry in the player's (unrolled, yawed) frame: [how far the
+   * head is to the +x side of the feet, metres; which way the face points, radians toward +x].
+   */
+  headPose(): [number, number] {
+    const parent = this.root.parent;
+    if (!this.head || !parent) return [0, 0];
+    parent.updateWorldMatrix(true, true);
+    const pos = parent.worldToLocal(this.head.getWorldPosition(_v1)).sub(this.root.position);
+    const q = this.head.getWorldQuaternion(_q1);
+    const face = _v2.set(0, 0, 1).applyQuaternion(q).applyQuaternion(parent.getWorldQuaternion(_q2).invert());
+    return [pos.x, Math.atan2(face.x, face.z)];
   }
 
   /** Clip time of the current pose, for tests. */

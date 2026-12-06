@@ -180,33 +180,53 @@ test('the player on the rig: leans into turns and looks at the keeper', async ({
   let s = await hold(page, ['KeyW'], 30);
   expect(['run', 'sprint']).toContain(s.figure.pose);
   expect(Math.abs(s.figure.lean)).toBeLessThan(0.02);
-  // Turn right on screen while running: the facing swings, and the lean goes the way it swings.
-  for (const k of ['KeyW', 'KeyD']) await page.keyboard.down(k);
-  let peak = 0, yaw0 = s.player.yaw, peakShot = false;
+  // A hard turn at a run, a quarter turn to screen-right: the facing swings, and the lean goes the
+  // way it swings.
+  await page.keyboard.down('KeyD');
+  // The rendered pose: the head's sideways offset from the feet in the player's frame, against
+  // its value on the straight, so the run cycle's own sway is not counted.
+  let peak = 0, yaw0 = s.player.yaw, peakShot = false, side0 = s.figure.head[0], sideAtPeak = side0;
   for (let i = 0; i < 12; i++) {
     s = await step(page, 1);
-    if (Math.abs(s.figure.lean) > Math.abs(peak)) peak = s.figure.lean;
+    if (Math.abs(s.figure.lean) > Math.abs(peak)) { peak = s.figure.lean; sideAtPeak = s.figure.head[0]; }
     if (!peakShot && Math.abs(s.figure.lean) > 0.08) { peakShot = true; await shot('8-lean'); }
   }
   const swung = Math.atan2(Math.sin(s.player.yaw - yaw0), Math.cos(s.player.yaw - yaw0));
-  expect(Math.abs(swung)).toBeGreaterThan(0.5);
+  expect(Math.abs(swung)).toBeGreaterThan(1.3);
   expect(Math.sign(peak)).toBe(Math.sign(swung));
-  expect(Math.abs(peak)).toBeGreaterThan(0.08);
+  // Geometry: the head moved toward the inside of the turn (positive yaw turns toward +x).
+  expect(Math.sign(sideAtPeak - side0)).toBe(Math.sign(swung));
+  expect(Math.abs(sideAtPeak - side0)).toBeGreaterThan(0.05);
+  expect(Math.abs(peak)).toBeGreaterThan(0.1);
   expect(Math.abs(peak)).toBeLessThanOrEqual(0.2 + 1e-6);
   s = await step(page, 30);
-  for (const k of ['KeyW', 'KeyD']) await page.keyboard.up(k);
+  await page.keyboard.up('KeyD');
   expect(Math.abs(s.figure.lean)).toBeLessThan(0.03);
-  console.log(`lean: peak ${peak} rad over a ${swung} rad swing`);
+  console.log(`lean: peak ${peak} rad over a ${swung} rad swing; head moved ${sideAtPeak - side0} m sideways`);
 
   // Six metres from the keeper, facing 0.7 rad to their left: the head turns right toward them.
-  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: 0 });
+  // The camera faces the player, so the frame shows which way the face points.
+  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: -0.7 + Math.PI });
   s = await step(page, 40);
   expect(s.figure.pose).toBe('idle');
+  // Geometry: the rendered face points toward the keeper, turned at least 0.3 rad from facing.
+  expect(s.figure.lookAt).not.toBeNull();
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const bearing = wrap(Math.atan2(s.figure.lookAt![0] - s.player.x, s.figure.lookAt![2] - s.player.z) - s.player.yaw);
+  const faceYaw = s.figure.head[1];
+  expect(Math.sign(faceYaw)).toBe(Math.sign(bearing));
+  expect(Math.abs(wrap(faceYaw - bearing))).toBeLessThan(Math.abs(bearing) - 0.3);
   expect(s.figure.look[0]).toBeGreaterThan(0.45);
   expect(s.figure.look[0]).toBeLessThanOrEqual(1.0 + 1e-6);
   expect(s.figure.look[1]).toBeGreaterThan(0);   // the keeper is taller: the head tips up
   await shot('9-look-keeper');
-  console.log(`look at the keeper: yaw ${s.figure.look[0]}, pitch ${s.figure.look[1]}`);
+  console.log(`look at the keeper: yaw ${s.figure.look[0]}, pitch ${s.figure.look[1]}; face ${faceYaw} rad, keeper at ${bearing} rad`);
+  // A swing takes the head back to the front quickly.
+  await tap(page, 'KeyJ', 0);
+  s = await step(page, 8);
+  expect(s.figure.pose).toMatch(/^attack/);
+  expect(Math.abs(s.figure.look[0])).toBeLessThan(0.15);
+  s = await step(page, 60);
   // Out of range, the head comes back to centre.
   await checkpoint(page, { at: [-20, 20, -0.7], camYaw: -0.7 + Math.PI });
   s = await step(page, 40);

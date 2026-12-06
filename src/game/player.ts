@@ -46,6 +46,11 @@ export interface PlayerEvents {
 export class Player {
   x = 0; y = 0; z = 0;
   yaw = 0;
+  /**
+   * How far, radians (signed like yaw), facing still had to turn toward where it was steered on the
+   * last tick; 0 when it was not steered. The figure leans by speed times this (#148).
+   */
+  turnDemand = 0;
   vx = 0; vz = 0; vy = 0;
   grounded = true;
   state: PlayerState = 'move';
@@ -105,6 +110,7 @@ export class Player {
     // times the windows) does not advance while held.
     if (frozen) return { dx: 0, dy: 0, dz: 0 };
     this.stateTime += dt;
+    this.turnDemand = 0;
 
     // Camera-relative intent. The camera looks along (sin, cos), so screen-right is (-cos, sin).
     const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
@@ -193,6 +199,7 @@ export class Player {
   private turnToward(target: number, dt: number) {
     let d = target - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.turnDemand = d;
     const step = TUNING.turnRate * dt;
     this.yaw += Math.abs(d) < step ? d : Math.sign(d) * step;
   }
