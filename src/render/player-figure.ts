@@ -22,7 +22,9 @@
  * - Step 1, the swing: the blade sweeps across the front.
  * - Step 2, the thrust: the cross punch with the legs held in the sword stance (Sword_Idle's first
  *   frame), and the sword angled out to the sword side and up, so the blade clears the body.
- * - Step 3, the lunge: the hips drop and step in, the chest pitches over the blow, the feet spread.
+ * - Step 3, the overhead chop: through the held wind-up the blade stands up over the head (a tall,
+ *   upright silhouette, where step 1 coils low behind the shoulder), then on the strike it chops
+ *   down ahead while the hips drop and step in, the chest pitches over the blow and the feet spread.
  *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
@@ -43,6 +45,12 @@ const LEG_TURN_RATE = 12;
 
 /** The thrust's blade direction in the player's frame: [toward the sword side, up, ahead]. */
 const THRUST_DIR = [1, 0.15, 0.85] as const;
+/**
+ * Step 3's overhead chop, blade directions in the player's frame (as THRUST_DIR): raised above the
+ * head through the held wind-up, then brought down ahead and a little out to the sword side.
+ * `raise` and `fall` are the spans of the lead-in (0..1) the blade turns up over and comes down over.
+ */
+const CHOP = { up: [0.1, 1, -0.3], down: [0.35, 0.08, 1], raise: [0.05, 0.35], fall: [0.82, 1] } as const;
 /** Step 3's lunge at full weight: hips down and forward (rig units, before PLAYER_RIG_SCALE), chest pitch (radians). */
 const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32 } as const;
 
@@ -55,6 +63,8 @@ export class PlayerFigure {
   readonly root = new THREE.Group();
   ready = false;
   pose: RigPose | null = null;
+  /** Poses whose clip the glTF lacks (they fall back to the idle); tests assert it stays empty. */
+  readonly missing: RigPose[] = [];
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<RigPose, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
@@ -68,6 +78,9 @@ export class PlayerFigure {
   private meshes: THREE.SkinnedMesh[] = [];
   /** Step 3's lunge shape (0..1) on the last frame it was the pose, so an interrupted lunge fades out. */
   private lunge = 0;
+  /** Step 3's chop on the last frame it was the pose: how far the blade is raised and how far down (0..1). */
+  private chopUp = 0;
+  private chopDown = 0;
   /** Back-pedalling while strafing (with hysteresis, so the legs do not whip at the boundary). */
   private back = false;
   /** Current hip turn from the chest while strafing, radians; 0 otherwise. */
@@ -150,7 +163,7 @@ export class PlayerFigure {
     for (const pose of RIG_POSES) {
       const spec = RIG_CLIPS[pose];
       const src = clipsByName.get(spec.clip);
-      if (!src) continue;
+      if (!src) { this.missing.push(pose); continue; }
       // Two poses may share a clip (run and strafe; the first and third swings): each gets its own
       // action, so their weights and times stay separate during a cross-fade.
       const clip = used.has(spec.clip) ? src.clone() : src;
@@ -229,23 +242,28 @@ export class PlayerFigure {
     }
     // The thrust: the sword turns from the swing grip (across the fist) to point out along
     // THRUST_DIR, mirrored to whichever side the sword hand is on.
+    // The finisher: the blade goes up over the head through the held wind-up (a tall, upright
+    // silhouette from behind, where the first swing coils low behind the shoulder), then chops
+    // down ahead on the strike. Cut short, it holds and fades out with the clip's weight.
+    const w3 = this.weight('attack3');
+    if (this.pose === 'attack3') {
+      const u = stateTime / oneShotLeadIn('attack3')!;
+      this.chopUp = smoothstep(CHOP.raise[0], CHOP.raise[1], u);
+      this.chopDown = smoothstep(CHOP.fall[0], CHOP.fall[1], u);
+    }
     const thrust = this.weight('attack2');
     if (this.sword) {
       this.sword.quaternion.setFromEuler(_e.set(Math.PI / 2, 0, 0));
       const hand = this.sword.parent;
-      if (thrust > 0 && hand) {
-        this.root.updateWorldMatrix(true, true);
-        const side = Math.sign(this.root.worldToLocal(hand.getWorldPosition(_v1)).x) || -1;
-        const dir = _v1.set(THRUST_DIR[0] * side, THRUST_DIR[1], THRUST_DIR[2]).normalize();
-        // sword (in hand) = hand^-1 * root * (blade +y onto dir)
-        const want = _q2.setFromUnitVectors(_up, dir).premultiply(this.root.getWorldQuaternion(_q1));
-        want.premultiply(hand.getWorldQuaternion(_q3).invert());
-        this.sword.quaternion.slerp(want, thrust);
+      if (thrust > 0 && hand) this.pointSword(hand, THRUST_DIR, thrust);
+      if (w3 > 0 && hand && this.chopUp > 0) {
+        const t = this.chopDown;
+        const d = [0, 1, 2].map((i) => CHOP.up[i] * (1 - t) + CHOP.down[i] * t) as [number, number, number];
+        this.pointSword(hand, d, w3 * this.chopUp);
       }
     }
     // The finisher's lunge rises through its wind-up, peaks on the strike and eases off in recovery.
     // Cut short (a roll, a hit), the shape it had holds and fades out with the clip's weight.
-    const w3 = this.weight('attack3');
     if (this.pose === 'attack3') {
       const u = stateTime / oneShotLeadIn('attack3')!;
       this.lunge = u <= 1 ? smoothstep(0.35, 1, u) : Math.max(0, 1 - (u - 1) * 1.2);
@@ -272,6 +290,20 @@ export class PlayerFigure {
     }
   }
 
+  /**
+   * Turn the sword toward `d` (player's frame: [toward the sword side, up, ahead]; x mirrored to
+   * whichever side the sword hand is on), by `amount` from where it is now.
+   */
+  private pointSword(hand: THREE.Object3D, d: readonly number[], amount: number): void {
+    this.root.updateWorldMatrix(true, true);
+    const side = Math.sign(this.root.worldToLocal(hand.getWorldPosition(_v1)).x) || -1;
+    const dir = _v1.set(d[0] * side, d[1], d[2]).normalize();
+    // sword (in hand) = hand^-1 * root * (blade +y onto dir)
+    const want = _q2.setFromUnitVectors(_up, dir).premultiply(this.root.getWorldQuaternion(_q1));
+    want.premultiply(hand.getWorldQuaternion(_q3).invert());
+    this.sword!.quaternion.slerp(want, Math.min(1, amount));
+  }
+
   /** How much of a pose's action is showing now, 0..1. */
   private weight(pose: RigPose): number {
     const a = this.actions.get(pose);
@@ -292,6 +324,25 @@ export class PlayerFigure {
    */
   tipClearance(camera: THREE.Camera, width: number, height: number): number {
     if (!this.swordTip || !this.meshes.length) return 0;
+    const [x0, y0, x1, y1] = this.bodyRect(camera);
+    const t = this.swordTip.getWorldPosition(_v1).project(camera);
+    const dx = Math.max(x0 - t.x, t.x - x1) * width / 2, dy = Math.max(y0 - t.y, t.y - y1) * height / 2;
+    return dx > 0 || dy > 0 ? Math.hypot(Math.max(0, dx), Math.max(0, dy)) : Math.max(dx, dy);
+  }
+
+  /**
+   * For tests: the sword's tip on screen against the body's screen rectangle, in pixels:
+   * [right of the body's centre, above the body's top]. Slow: tests only.
+   */
+  tipScreen(camera: THREE.Camera, width: number, height: number): [number, number] {
+    if (!this.swordTip || !this.meshes.length) return [0, 0];
+    const [x0, , x1, y1] = this.bodyRect(camera);
+    const t = this.swordTip.getWorldPosition(_v1).project(camera);
+    return [(t.x - (x0 + x1) / 2) * width / 2, (t.y - y1) * height / 2];
+  }
+
+  /** The skinned body's screen rectangle as posed now, normalised device coordinates [x0, y0, x1, y1]. */
+  private bodyRect(camera: THREE.Camera): [number, number, number, number] {
     this.root.updateWorldMatrix(true, true);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const v = _v1;
@@ -303,9 +354,7 @@ export class PlayerFigure {
         x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
       }
     }
-    const t = this.swordTip.getWorldPosition(v).project(camera);
-    const dx = Math.max(x0 - t.x, t.x - x1) * width / 2, dy = Math.max(y0 - t.y, t.y - y1) * height / 2;
-    return dx > 0 || dy > 0 ? Math.hypot(Math.max(0, dx), Math.max(0, dy)) : Math.max(dx, dy);
+    return [x0, y0, x1, y1];
   }
 
   /** Clip time of the current pose, for tests. */

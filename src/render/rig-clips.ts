@@ -23,7 +23,9 @@
  *   forwards. Step 2 is a thrust: Punch_Cross (fist still to 0.15 s, out at 0.20, fully extended at
  *   0.25), with the sword turned to point along the fist while it plays (player-figure.ts). Step 3
  *   plays the swing from its coil with `ease` 2 (the wind-up is held, then released twice as fast as
- *   step 1) and lunges: the hips drop and step in and the chest pitches over the blow.
+ *   step 1) as an overhead chop: the blade is raised over the head through the held wind-up and
+ *   brought down ahead on the strike (player-figure.ts), while the hips drop and step in and the
+ *   chest pitches over the blow.
  * - sprint-stop: the game has no sprint state or stop skid, so nothing needs one yet.
  */
 import { TUNING, type PlayerState } from '../game/player';
@@ -76,7 +78,7 @@ export const RIG_CLIPS: Record<RigPose, ClipSpec> = {
   attack2: { clip: 'Punch_Cross', loop: false, blendIn: 0.06, startAt: 0.1, strikeAt: CLIP_STRIKE.Punch_Cross,
     fallback: 'one sword swing in the free set: step 2 is the cross punch as a thrust, sword along the fist' },
   attack3: { clip: 'Sword_Attack', loop: false, blendIn: 0.12, startAt: 0.15, strikeAt: CLIP_STRIKE.Sword_Attack, ease: 2,
-    fallback: 'no finisher: the swing from its coil, wind-up held, released twice as fast, with a lunge' },
+    fallback: 'no finisher: the swing from its coil, wind-up held, the blade raised overhead and chopped down, with a lunge' },
   dodge: { clip: 'Roll', loop: false, blendIn: 0.05, startAt: 0.1, endAt: 1.0 },
   hurt: { clip: 'Hit_Chest', loop: false, blendIn: 0.04, startAt: 0, endAt: 0.33 },
   down: { clip: 'Death01', loop: false, blendIn: 0.1 },
