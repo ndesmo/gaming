@@ -10,7 +10,7 @@ this file only through an accepted staffing case (see [`README.md`](README.md)).
 |---|---|---|---|
 | **Owner** (a person) | Direction, approval, focus, merges outside the bot's paths, settings, workflows, branch protection, assets only a person can provide (music via Suno) | `approved`, `rejected`, `focus` labels; merged PRs; decisions in `DECISIONS.md` | (owner's call) |
 | **Director** | The game's backlog and coherence; gate progress; the weekly holistic critique | `proposal` issues (at most three a pass), one next-piece proposal, `design/critiques/`, the "Known weaknesses" in `LEDGER.md` (PRs on `direct/`) | Approve, set priorities, close approved issues |
-| **Maker** | Building approved issues, in every discipline; keeping its own PRs healthy | PRs on `agent/` with evidence and `Yield:` | Merge, push to `main`, take unapproved work |
+| **Maker** | Building approved issues, in every discipline; keeping its own PRs healthy | PRs on `agent/` with evidence and `Yield:`; meshes and rigs via `/model` (Blender, scripted, windowless) | Merge, push to `main`, take unapproved work |
 | **Critic** | An independent verdict on every PR head commit | One verdict comment per head; `follow-up` issues for out-of-scope problems | Edit, push, approve, merge |
 | **Playtester** | Playing each new build of `main` with real input | A report PR on `playtest/`; `regression` and `weakness` issues | Fix what it finds |
 | **Dreamer** | Unexplored ideas, judged honestly | `dreams/` PRs on `dream/`; a `proposal` for a promising dream | Run without the approved `Dreaming:` issue |
