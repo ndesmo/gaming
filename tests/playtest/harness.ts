@@ -11,11 +11,12 @@ import { expect, type Page } from '@playwright/test';
 
 export type Snapshot = any;
 
-export async function open(page: Page): Promise<string[]> {
+/** `query` adds URL parameters, e.g. '&rig=1' for the player on the shared rig. */
+export async function open(page: Page, query = ''): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('/?test=1');
+  await page.goto(`/?test=1${query}`);
   await page.waitForFunction(() => (window as any).__game?.ready, null, { timeout: 60_000 });
   return errors;
 }
