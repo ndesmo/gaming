@@ -24,6 +24,33 @@ class ParseNext(unittest.TestCase):
         self.assertIsNone(agents.parse_next(""))
         self.assertIsNone(agents.parse_next(None))
 
+    def test_huge_values_parse_without_error(self):
+        self.assertEqual(agents.parse_next("NEXT: 99999999999"), 10 ** 9)
+        self.assertEqual(agents.parse_next("NEXT: " + "9" * 5000), 10 ** 9)   # past int()'s digit limit
+        self.assertEqual(agents.parse_next("NEXT: 0000030"), 30)
+
+
+class ClampNext(unittest.TestCase):
+    def test_within_range_is_kept(self):
+        self.assertEqual(agents.clamp_next("maker", 30), 30)
+        self.assertEqual(agents.clamp_next("maker", 240), 240)
+        self.assertEqual(agents.clamp_next("director", 2880), 2880)
+
+    def test_outside_range_falls_back_to_the_default(self):
+        for role in agents.DEFAULT_NEXT:
+            for asked in (None, 0, 1, 4, 5000000, 10 ** 9, agents.parse_next("NEXT: 99999999999")):
+                self.assertEqual(agents.clamp_next(role, asked), agents.DEFAULT_NEXT[role], (role, asked))
+
+    def test_every_default_is_within_its_range(self):
+        self.assertEqual(set(agents.NEXT_RANGE), set(agents.DEFAULT_NEXT))
+        for role, (lo, hi) in agents.NEXT_RANGE.items():
+            self.assertTrue(lo <= agents.DEFAULT_NEXT[role] <= hi, role)
+
+    def test_the_clamped_value_never_overflows_the_schedule(self):
+        for role in agents.DEFAULT_NEXT:
+            nxt = agents.clamp_next(role, agents.parse_next("NEXT: " + "9" * 30))
+            NOW + dt.timedelta(minutes=nxt)   # would raise OverflowError unclamped
+
 
 class ParseLimit(unittest.TestCase):
     def test_not_a_limit(self):
@@ -526,6 +553,20 @@ class ScheduledResume(unittest.TestCase):
                       {"status": "budget-paused", "resumes": "2026-11-26T00:01"},
                       {"status": "ok", "next": "garbage"}):
             self.assertIsNone(agents.scheduled_resume(saved, NOW), saved)
+
+    def test_saved_schedule_too_far_ahead_is_not_trusted(self):
+        # A `NEXT: 5000000` written by an older supervisor survives restarts; it must not park the role.
+        years = {"status": "ok", "next": "2036-05-01T09:00"}
+        self.assertIsNone(agents.scheduled_resume(years, NOW, "maker"))
+        self.assertIsNone(agents.scheduled_resume(years, NOW))
+        two_days = {"status": "ok", "next": "2026-11-27T14:00"}
+        self.assertIsNone(agents.scheduled_resume(two_days, NOW, "maker"))       # maker: up to a day
+        self.assertEqual(agents.scheduled_resume(two_days, NOW, "director"), dt.datetime(2026, 11, 27, 14, 0))
+        weekly = {"status": "usage-limit", "resumes": "2026-12-01T00:02"}        # a weekly limit's reset
+        self.assertEqual(agents.scheduled_resume(weekly, NOW, "maker"), dt.datetime(2026, 12, 1, 0, 2))
+        self.assertIsNone(agents.scheduled_resume({"status": "usage-limit", "resumes": "2027-01-01T00:00"},
+                                                  NOW, "maker"))
+        self.assertIsNone(agents.scheduled_resume({"status": "ok", "next": 12345}, NOW, "maker"))
 
     def test_shown_next(self):
         stale = {"status": "ok", "next": "2026-12-01T18:53", "resumes": "2026-11-30T09:02"}

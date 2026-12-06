@@ -69,6 +69,12 @@ PASS_TIMEOUT = {"maker": 2 * 3600, "critic": 2 * 3600, "director": 3600,
                 "playtester": 90 * 60, "dreamer": 2 * 3600, "talent": 3600}  # seconds
 DEFAULT_NEXT = {"maker": 30, "critic": 20, "director": 720, "playtester": 240,
                 "dreamer": 360, "talent": 300}  # minutes, if a pass doesn't say
+# What a pass's `NEXT:` may ask for, in minutes. Outside it the role's default is used instead: one
+# confused or injected final message must not park a role for years, loop it every minute, or
+# overflow the date arithmetic. Roles with daily rhythms may ask for up to three days.
+NEXT_RANGE = {"maker": (5, 1440), "critic": (5, 1440), "playtester": (5, 1440),
+              "director": (5, 4320), "dreamer": (5, 4320), "talent": (5, 4320)}
+LIMIT_WAIT_MAX = 8 * 24 * 60        # minutes: a weekly usage limit resets within a week
 CHANGES_PRS = ("maker", "director", "playtester", "dreamer", "talent")   # their PR changes wake the critic
 MERGE_EVERY = 1200                  # seconds between starts of the merge-policy workflow
 WATCH_EVERY = 300                   # seconds between checks of open PRs for conflicts and failing CI
@@ -183,7 +189,17 @@ def repo_slug() -> str | None:
 def parse_next(text: str) -> int | None:
     """Minutes from the last `NEXT: <n>` line of a pass's final message."""
     found = re.findall(r"NEXT:\s*(\d+)", text or "")
-    return int(found[-1]) if found else None
+    if not found:
+        return None
+    digits = found[-1].lstrip("0") or "0"
+    return int(digits) if len(digits) <= 9 else 10 ** 9   # int() refuses very long digit strings
+
+
+def clamp_next(role: str, minutes: int | None) -> int:
+    """The minutes until a role's next pass: what the pass asked for if within NEXT_RANGE,
+    otherwise the role's default."""
+    lo, hi = NEXT_RANGE.get(role, (5, 1440))
+    return minutes if minutes is not None and lo <= minutes <= hi else DEFAULT_NEXT[role]
 
 
 def parse_limit_reset(text: str, now: dt.datetime) -> dt.datetime | None:
@@ -370,18 +386,22 @@ def parse_budgets(spec: str, base: dict) -> dict:
     return out
 
 
-def scheduled_resume(saved: dict, now: dt.datetime) -> dt.datetime | None:
+def scheduled_resume(saved: dict, now: dt.datetime, role: str | None = None) -> dt.datetime | None:
     """When a restarted supervisor should first run a role, from the state the last supervisor
     saved: its next pass after a finished one, or the reset after a usage limit, if still to come.
     None means run now: a role that was running (an orphan pass is waited for separately), failed,
     was paused at its daily cap (re-checked against the caps this supervisor was started with), or
-    has no saved schedule."""
+    has no saved schedule, or whose saved time is further ahead than it could legitimately be
+    (NEXT_RANGE for the role, a week and a day for a usage limit): that state is not trusted."""
     key = {"ok": "next", "pass-budget-hit": "next", "usage-limit": "resumes"}.get(saved.get("status"))
     try:
         when = dt.datetime.fromisoformat(saved[key]) if key and saved.get(key) else None
-    except ValueError:
+    except (ValueError, TypeError):
         return None
-    return when if when and when > now else None
+    if not when or when <= now:
+        return None
+    limit = LIMIT_WAIT_MAX if key == "resumes" else NEXT_RANGE.get(role, (0, max(hi for _, hi in NEXT_RANGE.values())))[1]
+    return when if when <= now + dt.timedelta(minutes=limit) else None
 
 
 def is_orphan_pass(command_line: str, role: str) -> bool:
@@ -941,7 +961,10 @@ class Supervisor:
                 log("critic: no critic identity token; posting under gh's own login")
             for line in post_for_critic(text, token):
                 log(f"critic: {line}")
-        nxt = parse_next(text) or DEFAULT_NEXT[role]
+        asked = parse_next(text)
+        nxt = clamp_next(role, asked)
+        if asked is not None and asked != nxt:
+            log(f"{role}: pass asked for NEXT: {asked}, outside {NEXT_RANGE.get(role)}; using {nxt}")
         summary = text.strip().splitlines()[0][:200] if text.strip() else ""
         self.save_state(role, status="ok", finished=dt.datetime.now().isoformat(timespec="seconds"),
                         summary=summary, cost_usd=result.get("total_cost_usd"), **tested)
@@ -951,7 +974,7 @@ class Supervisor:
     def worker(self, role: str) -> None:
         failures = 0
         saved = self.load_state().get(role, {})
-        resume = scheduled_resume(saved, dt.datetime.now())
+        resume = scheduled_resume(saved, dt.datetime.now(), role)
         if resume:   # a restart keeps the schedule rather than running every role at once
             log(f"{role}: keeping its schedule; next pass {resume:%H:%M}")
             self.wait_until(role, resume)
