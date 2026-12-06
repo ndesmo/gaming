@@ -163,6 +163,8 @@ export class PlayerFigure {
   private joltN = -1;
   private joltT = Infinity;
   private joltAmp = 0;
+  /** The jolt put on the chest and head last frame (local, premultiplied), taken off before the mixer runs. */
+  private readonly joltApplied = [new THREE.Quaternion(), new THREE.Quaternion()];
 
   constructor() {
     this.root.visible = false;
@@ -309,6 +311,9 @@ export class PlayerFigure {
     if (dt > 0) this.lean = leanStep(this.lean, LEANING.has(pose) ? leanTarget(speed, yawRate) : 0, dt);
     // Rolling about the forward axis by -lean tips the head toward +x; the root's origin is the feet.
     this.root.rotation.z = -this.lean;
+    // Some clips (the guard) hold the spine still and carry no track for it, so the mixer does not
+    // rewrite it: take off last frame's jolt first, or it piles up frame on frame.
+    [this.spine, this.head].forEach((bone, i) => { bone?.quaternion.premultiply(_q1.copy(this.joltApplied[i]).invert()); this.joltApplied[i].identity(); });
     this.mixer.update(dt);
     this.applyLook(clipTime === null ? 0 : stateTime);
     this.aimHead(LOOKING.has(pose) ? lookAt : null, dt);
@@ -322,13 +327,14 @@ export class PlayerFigure {
     if (!(this.jolt >= 1e-3 || head >= 1e-3)) return;
     // About the ground axis across the push (up x push), a positive turn carries the top along the push.
     const axis = _v1.set(this.joltDir[1], 0, -this.joltDir[0]);
-    for (const [bone, angle] of [[this.spine, this.jolt], [this.head, head]] as const) {
+    for (const [i, bone, angle] of [[0, this.spine, this.jolt], [1, this.head, head]] as const) {
       if (!bone) continue;
       const parent = bone.parent!;
       parent.updateWorldMatrix(true, false);
       const p = parent.getWorldQuaternion(_q1);
       const tip = _q2.setFromAxisAngle(axis, angle);
-      bone.quaternion.premultiply(_q3.copy(p).invert().multiply(tip).multiply(p));
+      const local = this.joltApplied[i].copy(p).invert().multiply(tip).multiply(p);
+      bone.quaternion.premultiply(local);
     }
   }
 

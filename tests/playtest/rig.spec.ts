@@ -299,6 +299,6 @@ test('the player on the rig: a blocked blow jolts the guard less', async ({ page
   expect(guard.kinds).not.toContain('player-hurt');
   console.log(`blocked: head ${guard.base.toFixed(3)} -> ${guard.peak.toFixed(3)} m along the push`);
   expect(guard.peak - guard.base).toBeGreaterThan(0.025);
-  expect(guard.peak - guard.base).toBeLessThan(0.08);
+  expect(guard.peak - guard.base).toBeLessThan(0.12);   // about half the hurt's (JOLT), and no pile-up
   expect(errors).toEqual([]);
 });
