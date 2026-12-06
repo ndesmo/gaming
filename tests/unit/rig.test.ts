@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { CLIP_STRIKE, MOVE_SPLITS, RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotRate, oneShotTime, poseFor } from '../../src/render/rig-clips';
-import { TUNING } from '../../src/game/player';
+import { Player, TUNING } from '../../src/game/player';
+import { LEAN, leanStep, leanTarget } from '../../src/render/player-figure';
+import { TICK } from '../../src/engine/loop';
+import type { InputFrame } from '../../src/engine/input';
 
 const gltfPath = join('assets', RIG_URL);
 const gltf = JSON.parse(readFileSync(gltfPath, 'utf8')) as {
@@ -91,5 +94,49 @@ describe('shared rig', () => {
     }
     expect(loopRate('strafe', TUNING.strafeSpeed)).toBeLessThan(1.9);
     expect(loopRate('walk', MOVE_SPLITS.walk - 0.01)).toBeLessThan(1.9);
+  });
+});
+
+// #177: the lean is driven by the simulation's bend (how far the facing has to swing), per tick, so
+// it grows with the sharpness of the turn and the speed, and does not depend on the frame rate.
+describe('lean into turns', () => {
+  const noop = () => {};
+  const off = new Proxy({}, { get: () => false }) as InputFrame['held'];
+  const frame = (x: number, y: number): InputFrame => ({ move: { x, y }, look: { yaw: 0, pitch: 0 }, held: off, pressed: off });
+  /** Run straight, then steer `angle` radians to the side; returns the peak lean, signed, and the yaw swung. */
+  function turn(stick: number, angle: number, framesPerTick = 1) {
+    const p = new Player({ swing: noop, hitWindow: noop, dodged: noop, hurt: noop, blocked: noop, warded: noop, down: noop });
+    let lean = 0, peak = 0;
+    const tick = (x: number, y: number) => {
+      p.update(TICK, frame(x, y), 0, false);
+      for (let f = 0; f < framesPerTick; f++) {
+        lean = leanStep(lean, leanTarget(p.speed, p.bend), TICK / framesPerTick);
+        if (Math.abs(lean) > Math.abs(peak)) peak = lean;
+      }
+    };
+    for (let i = 0; i < 60; i++) tick(0, stick);
+    const straight = peak, yaw0 = p.yaw;
+    for (let i = 0; i < 40; i++) tick(-Math.sin(angle) * stick, Math.cos(angle) * stick);
+    return { straight, peak, speed: p.speed, swung: p.yaw - yaw0, after: lean };
+  }
+  it('leans by how sharp the turn is and how fast the player goes, toward the inside', () => {
+    const run90 = turn(1, Math.PI / 2), run45 = turn(1, Math.PI / 4), run180 = turn(1, Math.PI * 0.95);
+    const walk90 = turn(0.28, Math.PI / 2), nudge = turn(1, 0.1);
+    console.log(`lean peaks (rad): run 180 ${run180.peak.toFixed(3)}, run 90 ${run90.peak.toFixed(3)}, run 45 ${run45.peak.toFixed(3)}, ` +
+      `walk ${walk90.speed.toFixed(2)} m/s 90 ${walk90.peak.toFixed(3)}, run 0.1 ${nudge.peak.toFixed(3)}`);
+    expect(run90.straight).toBe(0);
+    expect(Math.sign(run90.peak)).toBe(Math.sign(run90.swung));
+    expect(Math.abs(run90.swung)).toBeCloseTo(Math.PI / 2, 3);
+    expect(Math.abs(run180.peak)).toBeLessThanOrEqual(LEAN.max);
+    expect(Math.abs(run180.peak)).toBeGreaterThan(Math.abs(run90.peak));
+    expect(Math.abs(run90.peak)).toBeGreaterThan(0.1);
+    expect(Math.abs(run90.peak)).toBeGreaterThan(Math.abs(run45.peak) * 1.15);
+    expect(Math.abs(walk90.peak)).toBeLessThan(Math.abs(run90.peak) * 0.6);
+    expect(Math.abs(nudge.peak)).toBeLessThan(0.03);
+    expect(Math.abs(run90.after)).toBeLessThan(0.01);
+  });
+  it('leans the same at 60, 120 and 240 frames per second', () => {
+    const at60 = turn(1, Math.PI / 2, 1).peak;
+    for (const n of [2, 4]) expect(Math.abs(turn(1, Math.PI / 2, n).peak - at60)).toBeLessThan(0.1 * Math.abs(at60));
   });
 });

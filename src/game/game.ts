@@ -680,7 +680,7 @@ export class Game {
       // Travel direction relative to facing, for the strafe's hip turn.
       const travelYaw = p.speed > 0.2 ? Math.atan2(p.vx, p.vz) - p.yaw : 0;
       this.figure.update(poseFor(p.state, p.speed, { combo: p.combo, guarding: p.guarding, lockedOn: this.lockTarget !== null }),
-        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)), p.yaw, this.lookPoint());
+        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)), p.bend, this.lookPoint());
       return;
     }
     const run = Math.min(1, p.speed / TUNING.runSpeed);
@@ -792,7 +792,7 @@ export class Game {
       tick: this.loop.ticks,
       mode: this.mode,
       player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
-      figure: { rig: this.figure.ready, missing: this.figure.missing, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), lean: round(this.figure.lean), look: this.figure.look.map(round), tip: this.figure.tipLocal().toArray().map(round),
+      figure: { rig: this.figure.ready, missing: this.figure.missing, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), lean: round(this.figure.lean), look: this.figure.look.map(round), head: this.figure.ready ? this.figure.headProbe().map(round) : [], lookAt: this.lookPoint()?.toArray().map(round) ?? null, tip: this.figure.tipLocal().toArray().map(round),
         tipClear: this.figure.ready ? round(this.figure.tipClearance(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight)) : 0,
         tipScreen: this.figure.ready ? this.figure.tipScreen(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight).map(round) : [0, 0] },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },

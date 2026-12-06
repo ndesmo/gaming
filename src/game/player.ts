@@ -66,6 +66,12 @@ export class Player {
   /** Animation phase for walking, advanced by distance travelled. */
   stride = 0;
   speed = 0;
+  /**
+   * How far, radians, the facing had to swing toward where the player steers at the start of the
+   * last tick (signed like yaw; 0 when it did not turn). Presentation reads it for the lean, so
+   * the lean is set per tick and by how sharp the turn is, not by the fixed turn rate.
+   */
+  bend = 0;
 
   constructor(private events: PlayerEvents) {}
 
@@ -105,6 +111,7 @@ export class Player {
     // times the windows) does not advance while held.
     if (frozen) return { dx: 0, dy: 0, dz: 0 };
     this.stateTime += dt;
+    this.bend = 0;
 
     // Camera-relative intent. The camera looks along (sin, cos), so screen-right is (-cos, sin).
     const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
@@ -193,6 +200,7 @@ export class Player {
   private turnToward(target: number, dt: number) {
     let d = target - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.bend = d;
     const step = TUNING.turnRate * dt;
     this.yaw += Math.abs(d) < step ? d : Math.sign(d) * step;
   }
