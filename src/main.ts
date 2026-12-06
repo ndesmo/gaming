@@ -33,6 +33,8 @@ async function boot(): Promise<void> {
       }
     } catch { /* ignore unreadable options */ }
     if (__TEST_HOOKS__) {
+      // Tests and captures see the player on the rig, never a frame of the stand-in.
+      if (test) await game.figureLoaded;
       const { installHooks } = await import('./dev/hooks');
       installHooks(game, migrate);
     }

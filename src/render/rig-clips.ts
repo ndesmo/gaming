@@ -3,7 +3,8 @@
  * sub-issue #146).
  *
  * The rig is the free Standard set of Quaternius' Universal Animation Library (CC0), at
- * assets/models/ual/. This table is data only: the mixer that plays it comes with #147.
+ * assets/models/ual/. The game loads a copy trimmed to the clips named here (tools/trim_rig.py;
+ * rerun it after changing a clip name). The mixer that plays this table is player-figure.ts.
  *
  * Timing. The clips are authored slower than the game's states (Sword_Attack is 1.50 s against a
  * 0.38 s first swing), so each one-shot clip says where to start (`startAt`) and when its strike
@@ -22,7 +23,7 @@
  */
 import { TUNING, type PlayerState } from '../game/player';
 
-export const RIG_URL = 'models/ual/AnimationLibrary_Godot_Standard.gltf';
+export const RIG_URL = 'models/ual/UAL_Player.gltf';
 
 /** Poses the game asks for. Movement splits by speed; combat follows PlayerState. */
 export type RigPose = 'idle' | 'walk' | 'run' | 'sprint' | 'strafe' | 'guard'

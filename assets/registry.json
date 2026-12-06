@@ -14,8 +14,7 @@
       "placeholder": false,
       "added": "2026-12-05",
       "used_by": [
-        "src/render/rig-clips.ts",
-        "tests/unit/rig.test.ts"
+        "tools/trim_rig.py"
       ]
     },
     {
@@ -31,7 +30,42 @@
       "placeholder": false,
       "added": "2026-12-05",
       "used_by": [
+        "tools/trim_rig.py"
+      ]
+    },
+    {
+      "id": "ual-player-gltf",
+      "path": "assets/models/ual/UAL_Player.gltf",
+      "title": "Universal Animation Library (Standard), trimmed for the player: rig and the clips the game plays, glTF",
+      "notes": "Derived from ual-standard-gltf/ual-standard-bin (CC0 1.0, Quaternius) by tools/trim_rig.py: the mannequin mesh and 53-joint skin unchanged, animations reduced to the clips named in src/render/rig-clips.ts. Regenerated deterministically; tools/trim_rig.py --check verifies the committed copy.",
+      "kind": "model",
+      "source": "https://github.com/J-Ponzo/gltf-universal-animation-library",
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "redistribution": "confirmed",
+      "placeholder": false,
+      "added": "2026-12-05",
+      "used_by": [
         "src/render/rig-clips.ts",
+        "src/render/player-figure.ts",
+        "tests/unit/rig.test.ts"
+      ]
+    },
+    {
+      "id": "ual-player-bin",
+      "path": "assets/models/ual/UAL_Player.bin",
+      "title": "Universal Animation Library (Standard), trimmed for the player: binary buffer",
+      "notes": "Derived from ual-standard-gltf/ual-standard-bin (CC0 1.0, Quaternius) by tools/trim_rig.py: the mannequin mesh and 53-joint skin unchanged, animations reduced to the clips named in src/render/rig-clips.ts. Regenerated deterministically; tools/trim_rig.py --check verifies the committed copy.",
+      "kind": "model",
+      "source": "https://github.com/J-Ponzo/gltf-universal-animation-library",
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "redistribution": "confirmed",
+      "placeholder": false,
+      "added": "2026-12-05",
+      "used_by": [
+        "src/render/rig-clips.ts",
+        "src/render/player-figure.ts",
         "tests/unit/rig.test.ts"
       ]
     }
