@@ -2,6 +2,11 @@
 
 **Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-19 · **Outcome:** pending
 
+> **Amended 2026-12-05 by the owner, before implementation:** the model is **FLUX.1 [schnell]**
+> (Apache 2.0), run through the ComfyUI already installed on the studio machine, not SDXL 1.0
+> with diffusers. Measured on the machine, it follows prompts far better and fits the 8 GB GPU
+> (see Evidence). The file keeps its name so existing links still work.
+
 ## Gap
 
 Nobody draws a character or a place before it is built. Characters go straight from a paragraph
@@ -25,6 +30,19 @@ seven people this way.
 - [verified] The studio machine can run an image model locally: `nvidia-smi` reports an NVIDIA
   GeForce RTX 4060 Laptop GPU with 8188 MiB, enough for SDXL at 1024×1024 in half precision. No
   agent uses the GPU (playtests render on the CPU), so nothing competes for it.
+- [observed] A test on the studio machine, 2026-12-05, used one prompt (a cook from the fort,
+  carved-toy proportions, plain background) in ComfyUI run without a window.
+  - SD 1.5 at 512 px: 4 s an image. It drew two generic modern chefs with white chef's hats
+    and stray cookware, ignoring the setting, the single figure and the background.
+  - FLUX.1 [schnell], compressed to Q4_K_S GGUF, at 1024 px: 27 s an image once loaded (44 s
+    for the first, after an 18 s server start), with no out-of-memory error on the 8 GB GPU. It
+    drew one full-body cook in period apron and tunic on a plain background, with a clean
+    silhouette. Two seeds gave two distinct designs.
+  - Both missed the carved-toy proportions. The prompt pattern must state them outright.
+- [verified] FLUX.1 [schnell]'s model card: "Released under the `apache-2.0` licence, the model
+  can be used for personal, scientific, and commercial purposes." The GGUF conversion
+  (city96/FLUX.1-schnell-gguf) and the text encoders (comfyanonymous/flux_text_encoders) are
+  Apache 2.0 too.
 - [human] The owner, 2026-12-05: "Should we have a role for artist that generates art with
   local sdxl to inspire character and settings etc in blender".
 
@@ -45,15 +63,22 @@ seven people this way.
 
 **Change:** a new craft skill, `/concept`, like `/model`:
 
-1. **Run it only through `python tools/concept.py <prompt-file.json> [out_dir]`.** It runs the
-   **SDXL 1.0 base model** locally (diffusers), windowless, from a committed prompt file under
-   `tools/concept/prompts/`: the prompt, the negative prompt, the seed, the size and the steps.
-   It writes images and a manifest to `.captures/concept/<name>/` (git-ignored). It refuses any
-   model other than the configured local base checkpoint, and it makes no network request at
-   generation time.
-2. **No community checkpoints, LoRAs or embeddings** unless the owner adds one by name, with its
-   licence, to the allow-list (#13). Many are non-commercial, or trained on artists who did not
-   agree to it.
+1. **Run it only through `python tools/concept.py <prompt-file.json> [out_dir]`.** It runs
+   **FLUX.1 [schnell]** locally from a committed prompt file under `tools/concept/prompts/`
+   (the prompt, the seed or seeds, the size; 4 steps, cfg 1). It starts the installed ComfyUI's
+   own `main.py` from ComfyUI's existing Python environment, windowless, bound to `127.0.0.1` on
+   a free port. Only the `gguf` loader add-on is loaded (`--disable-all-custom-nodes
+   --whitelist-custom-nodes gguf`), the web front end is replaced by an empty folder, and output
+   goes to `.captures/concept/<name>/` (git-ignored) with a manifest. It sends ComfyUI a
+   committed API workflow, waits, and stops the server. The desktop app need not be open. Paths
+   come from `COMFYUI_DIR` (default `~/Documents/ComfyUI2`) and `COMFYUI_APP` (the desktop
+   install's `resources/ComfyUI`). It makes no network request beyond localhost.
+2. **Only these model files**, by name, in ComfyUI's model folders:
+   `unet/flux1-schnell-Q4_K_S.gguf`, `clip/t5xxl_fp8_e4m3fn.safetensors`,
+   `clip/clip_l.safetensors` and `vae/ae.safetensors`. Everything else present (SD 1.5,
+   Realistic Vision, community LoRAs, video models) is refused. FLUX.1 [dev] is never allowed:
+   its licence is non-commercial. Another model is added only by the owner, by name, with its
+   licence, to the allow-list (#13).
 3. **Prompts never name an artist, a studio, a game or a character from another work**
    (`design/PRIOR_ART.md`). `tools/concept.py` checks prompt files against a deny-list, and the
    critic reads every prompt file.
@@ -62,9 +87,10 @@ seven people this way.
    prompt file and what was decided from the images: a written character or place sheet in
    `design/` (proportions, silhouette, costume, palette slots), which the model script then builds
    to. The critic, which runs on the same machine, opens the images in `.captures/concept/`.
-   Reason: SDXL's licence (CreativeML Open RAIL++-M, 2023-07-26) grants broad rights and says the
-   licensor "claims no rights in the Output", but the model card says "intended for research
-   purposes only". Until the owner settles that, nothing generated is redistributed.
+   FLUX.1 [schnell]'s Apache 2.0 licence would allow committing images. Keeping them local is a
+   choice, not a licence limit: it keeps the repository small and keeps generated pictures out
+   of the public project. Committing chosen concept images, with registry entries, is a separate
+   owner decision.
 5. **How each role uses it:**
    - **Maker:** before a `/model` script for a person or a large prop, generate a small sheet of
      candidates (front view, plain background). Pick one and write down why. The PR links the
@@ -72,28 +98,30 @@ seven people this way.
    - **Director:** for #34 and new places, generate options and write the sheets the maker builds
      from. The owner accepts sheets into canon.
    - **Dreamer:** at most one image set per dream, to picture a place or mood while probing it.
-6. **Style warning:** SDXL will not produce the carved-toy look on its own, and its images read
-   as AI-generated. Use them for silhouette, costume, proportion and palette ideas, never as a
+6. **Style warning:** FLUX will not produce the carved-toy look on its own (the test drew ordinary
+   cartoon adults), and its images read as AI-generated. Prompts state proportions outright
+   ("head a third of total height, oversized hands"). Use them for silhouette, costume, proportion and palette ideas, never as a
    style to copy. Colours in the game still come only from `src/render/palette.ts`.
 
 **Stops doing:** nothing.
 
 ## Cost
 
-No change to any budget, model or cadence. Generation is local and free, about 10–30 s an
-image. Agent spend rises slightly while roles read and pick images: an estimated $0.5–2 a day
+No change to any budget, model or cadence. Generation is local and free: about 27 s an image at
+1024 px, plus about 18 s to start the server. Agent spend rises slightly while roles read and pick images: an estimated $0.5–2 a day
 across the maker and director during the character focus.
 
-**One owner action:** install the image tooling and the model once. Install `torch` with CUDA and
-`diffusers` in a dedicated virtual environment, and download the SDXL 1.0 base model (about 7 GB)
-from Hugging Face, accepting its licence there. Then set `SDXL_MODEL` to the local folder. Agents
-never download models.
+**Owner action: done on 2026-12-05.** The four model files above (12.3 GB) are installed in
+ComfyUI's model folders. The VAE came from the gated FLUX.1 [schnell] page after the owner
+accepted its terms. ComfyUI's environment already had torch with CUDA. Nothing else was
+installed. Agents never download models. About 14 GB of disk remains free on C:.
 
 ## Risks
 
-- **Licence ambiguity.** This is handled by keeping images off GitHub (point 4). If the owner
-  later confirms that SDXL outputs may be redistributed, a separate decision may allow committing
-  chosen concept images with a registry entry.
+- **Licence.** Apache 2.0 throughout. The FLUX.1 [schnell] model card's out-of-scope uses
+  (illegal content, harassment and similar) apply, and the prompt rules cover them.
+- **Disk.** C: has about 14 GB free. The wrapper keeps no image cache beyond `.captures/` and
+  refuses to start below 2 GB free.
 - **Copying.** Base-model images can echo existing works. The prompt deny-list, the critic
   reading the prompts, and "reference, never shipped" all limit this. Shapes are always rebuilt
   by hand in a script.
@@ -101,22 +129,25 @@ never download models.
   keeps judging the game view against `design/ART_DIRECTION.md`.
 - **Permissions.** `python tools/concept.py` is already allowed (`python tools/*`). No permission
   beyond the existing roles' is granted, and `.claude/settings.json` is unchanged.
-- **Machine load.** On the 8 GB laptop GPU, generation is a burst of seconds. The wrapper runs one
+- **Machine load.** On the 8 GB laptop GPU, a generation takes about half a minute. The wrapper runs one
   image at a time and refuses to start if another generation is running.
 
 ## How it would be built
 
 - `.claude/skills/concept/SKILL.md`: the skill above.
 - `tools/concept.py` and `tools/test_concept.py`: loading the prompt file, the prompt deny-list,
-  the model allow-list (the base checkpoint only, from `SDXL_MODEL`), the one-at-a-time lock,
-  the output folder and manifest, and refusing to run without the model. Tests stub the
-  pipeline. An end-to-end test runs only where the model is installed.
+  the model allow-list (the four files above), the one-at-a-time lock, the server's flags,
+  the workflow, the output folder and manifest, and refusing to run without the files. Tests
+  stub ComfyUI's HTTP API. An end-to-end test runs only where ComfyUI and the files are installed.
+- `tools/concept/flux-schnell.workflow.json`: the API workflow (GGUF loader, dual CLIP loader,
+  VAE loader, sampler, decode, save).
 - `tools/concept/prompts/example-child.json`: one example prompt.
 - `.claude/skills/maker-loop/SKILL.md`, `director-loop`, `dreamer-loop`: one line each pointing
   to `/concept`. `critic-loop`: open the images and read the prompts for any PR that names a
   prompt file.
-- `assets/README.md` and #13's allow-list: SDXL 1.0 base is allowed for local reference images
-  only, never committed or shipped.
+- `assets/README.md` and #13's allow-list: FLUX.1 [schnell] (Apache 2.0) is allowed for local
+  reference images, not committed (until the owner decides otherwise) and never shipped.
+  FLUX.1 [dev] is denied.
 - `staffing/TEAM.md`: the maker's, director's and dreamer's rows add "concept images via
   `/concept` (local, never committed)".
 
