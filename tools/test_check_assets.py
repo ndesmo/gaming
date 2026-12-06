@@ -31,11 +31,12 @@ class Validate(unittest.TestCase):
         self.assertEqual(ca.validate(reg(), ["assets/registry.json", "assets/README.md",
                                              "assets/audio/README.md"]), [])
 
-    def test_initial_registry_file(self):
+    def test_committed_registry_file(self):
+        # The real registry must validate against the files actually under assets/.
         root = Path(__file__).resolve().parent.parent
         data = json.loads((root / "assets" / "registry.json").read_text(encoding="utf-8"))
-        self.assertEqual(data, {"version": 1, "assets": []})
-        self.assertEqual(ca.validate(data, []), [])
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(ca.validate(data, ca.asset_files(root)), [])
 
     def test_top_level(self):
         self.assertTrue(ca.validate([], []))
