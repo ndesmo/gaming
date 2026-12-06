@@ -65,7 +65,9 @@ describe('shared rig', () => {
       const pose = poseFor('attack', 0, { combo });
       const a = oneShotTime(pose, step.windup)!, b = oneShotTime(pose, step.windup + step.active)!;
       const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
-      const at = CLIP_STRIKE[RIG_CLIPS[pose].clip];
+      const at = (CLIP_STRIKE as Record<string, number>)[RIG_CLIPS[pose].clip];
+      // One source of truth: the table's strike is the clip's own.
+      expect(RIG_CLIPS[pose].strikeAt, pose).toBe(at);
       expect(at, pose).toBeDefined();
       expect(lo, pose).toBeLessThanOrEqual(at + 0.01); expect(hi, pose).toBeGreaterThanOrEqual(at - 0.01);
     });

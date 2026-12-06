@@ -37,6 +37,11 @@ export interface GameOptions {
   manual: boolean;         // test harness drives time
   storage: Storage | null; // null: never read or write saves
   quality: 'high' | 'low';
+  /**
+   * Play the player on the shared rig (#147). Off by default: the procedural figure stays the
+   * player's look until a carved-toy body exists for the rig (#33, #149). `?rig=1` turns it on.
+   */
+  rigFigure?: boolean;
 }
 
 export interface GameEvent { tick: number; type: string; data?: Record<string, unknown> }
@@ -68,7 +73,7 @@ export class Game {
   private rig: ChildRig;
   /** The player on the shared rig; the procedural figure stands in until it loads. */
   readonly figure = new PlayerFigure();
-  /** Settles once the rig has loaded or failed (tests wait on it; play never does). */
+  /** Settles once the rig has loaded or failed, or at once when it is off (tests wait on it; play never does). */
   readonly figureLoaded: Promise<void>;
   private keeper: { def: RegionDef['npcs'][number]; rig: ChildRig };
   private briars: { b: Briar; rig: BriarRig }[] = [];
@@ -149,7 +154,7 @@ export class Game {
     }
     this.hud.setCard('The proving ground');
     this.render(0, true);
-    this.figureLoaded = this.figure.load(document.baseURI);
+    this.figureLoaded = opts.rigFigure ? this.figure.load(document.baseURI) : Promise.resolve();
   }
 
   // ---------- setup ----------
@@ -775,7 +780,8 @@ export class Game {
       tick: this.loop.ticks,
       mode: this.mode,
       player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
-      figure: { rig: this.figure.ready, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), tip: this.figure.tipLocal().toArray().map(round) },
+      figure: { rig: this.figure.ready, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), tip: this.figure.tipLocal().toArray().map(round),
+        tipClear: this.figure.ready ? round(this.figure.tipClearance(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight)) : 0 },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },
       lockTarget: this.lockTarget?.id ?? null,
       enemies: this.briars.map(({ b }) => ({ id: b.id, state: b.state, stateTime: round(b.stateTime), hitstop: round(b.hitstop), health: b.health, x: round(b.x), z: round(b.z) })),

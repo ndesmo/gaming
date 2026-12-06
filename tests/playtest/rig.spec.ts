@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { begin, checkpoint, hold, open, state, step, tap } from './harness';
 import { RIG_CLIPS, RIG_URL, oneShotLeadIn, oneShotTime } from '../../src/render/rig-clips';
+import { TUNING } from '../../src/game/player';
 
 test('the shared rig and its buffer are served by the build', async ({ page }) => {
   await open(page);
@@ -16,6 +17,9 @@ test('the shared rig and its buffer are served by the build', async ({ page }) =
   expect(got.joints).toBe(53);
   expect(got.status).toBe(200);
   expect(got.bytes).toBe(got.declared);
+  // Off by default: the procedural figure stays the player's look until the rig has a toy body.
+  const s = await begin(page);
+  expect(s.figure.rig).toBe(false);
 });
 
 // #147: the player moves with the rig. Real keys; the pose and clip time are read back from the
@@ -23,7 +27,7 @@ test('the shared rig and its buffer are served by the build', async ({ page }) =
 test('the player on the rig: walk, run, a three-step combo in step, a roll', async ({ page }, info) => {
   // Frames of each beat land in the test's output folder, for review.
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
-  const errors = await open(page);
+  const errors = await open(page, '&rig=1');
   let s = await begin(page);
   expect(s.figure.rig).toBe(true);
   s = await step(page, 10);
@@ -39,34 +43,44 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   // the simulation's hit window): the clip time there must be the table's strike, where the blade
   // crosses the front. The next press goes in only after the check, so the chain happens then.
   const seen = new Set<string>();
-  const strikes: { pose: string; tip: number[] }[] = [];
+  const strikes: { pose: string; tip: number[]; clear: number; atStrike: number }[] = [];
   await tap(page, 'KeyJ', 0);
   for (const pose of ['attack1', 'attack2', 'attack3'] as const) {
     s = await state(page);
     for (let i = 0; i < 30 && s.figure.pose !== pose; i++) s = await step(page, 1);
     expect(s.figure.pose).toBe(pose);
     seen.add(pose);
-    const lead = oneShotLeadIn(pose)!;
-    while (s.player.state === 'attack' && s.player.stateTime < lead) s = await step(page, 1);
+    const lead = oneShotLeadIn(pose)!, opens = TUNING.attack[strikes.length].windup;
+    // How far the tip shows clear of the body from the play camera, at best, between the hit
+    // window opening and the strike: a sweep shows before it crosses the front, a thrust on it.
+    let clear = -Infinity;
+    while (s.player.state === 'attack' && s.player.stateTime < lead) {
+      s = await step(page, 1);
+      if (s.player.stateTime >= opens - 1e-6) clear = Math.max(clear, s.figure.tipClear);
+    }
     expect(s.figure.pose).toBe(pose);
     expect(Math.abs(s.figure.clipTime - oneShotTime(pose, s.player.stateTime)!)).toBeLessThan(0.01);
     expect(Math.abs(s.figure.clipTime - RIG_CLIPS[pose].strikeAt!)).toBeLessThan(0.08);
-    strikes.push({ pose, tip: s.figure.tip });
+    strikes.push({ pose, tip: s.figure.tip, clear, atStrike: s.figure.tipClear });
     await shot(`2-${pose}-strike`);
     if (pose !== 'attack3') await tap(page, 'KeyJ', 0);
   }
   expect([...seen]).toEqual(expect.arrayContaining(['attack1', 'attack2', 'attack3']));
   // Three beats, not one pose three times: on its strike tick each step's sword tip is somewhere
-  // else (player frame, metres; +z ahead, +y up). The swing's tip is out to the side; the thrust's
-  // points straight ahead of the chest; the lunge carries the tip low and further forward.
+  // else (player frame, metres; +z ahead, +y up). The swing's tip crosses the front; the thrust's
+  // points ahead, up and out to the sword side; the lunge carries the tip low and further forward.
   const apart = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const [t1, t2, t3] = strikes.map((x) => x.tip);
   console.log('strike tips', JSON.stringify(strikes));
   expect(apart(t1, t2)).toBeGreaterThan(0.3);
   expect(apart(t2, t3)).toBeGreaterThan(0.3);
   expect(apart(t1, t3)).toBeGreaterThan(0.3);
-  expect(t1[0]).toBeLessThan(-0.4);
-  expect(Math.abs(t2[0])).toBeLessThan(0.25); expect(t2[2]).toBeGreaterThan(0.8);
+  expect(Math.abs(t1[0])).toBeLessThan(0.3); expect(t1[2]).toBeGreaterThan(1);
+  expect(t2[0]).toBeLessThan(-0.3); expect(t2[2]).toBeGreaterThan(0.6); expect(t2[1]).toBeGreaterThan(t1[1]);
+  // From the play camera, behind the player, every blow's tip shows clear of the body's outline.
+  // The thrust passes straight away from the camera, so it must angle clear on its strike tick.
+  for (const x of strikes) expect(x.clear, x.pose).toBeGreaterThan(12);
+  expect(strikes[1].atStrike).toBeGreaterThan(12);
   expect(t3[1]).toBeLessThan(t1[1] - 0.4); expect(t3[2]).toBeGreaterThan(t1[2]);
   s = await step(page, 30);
 
@@ -87,7 +101,7 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
 // away, the hips face the target again and the jog runs backwards (the free set has no strafe clip).
 test('the player on the rig: strafing turns the legs where the body goes', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
-  const errors = await open(page);
+  const errors = await open(page, '&rig=1');
   await begin(page);
   await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
   let s = await tap(page, 'KeyQ', 2);
@@ -107,7 +121,7 @@ test('the player on the rig: strafing turns the legs where the body goes', async
 // the thrust straight out, the lunge low. Frames only; the timing is checked above.
 test('the player on the rig: the combo from the side', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
-  const errors = await open(page);
+  const errors = await open(page, '&rig=1');
   await begin(page);
   await checkpoint(page, { at: [-6, 15, 2.8], camYaw: 2.8 + Math.PI / 2 });
   let s = await step(page, 20);

@@ -57,6 +57,12 @@ export interface ClipSpec {
   fallback?: string;
 }
 
+/**
+ * Clip time at which each blow's clip is at its most extended, where the hit should be seen: the
+ * blade crossing the front (Sword_Attack, DEF-hand.R scrub) or the fist fully out (Punch_Cross).
+ */
+export const CLIP_STRIKE = { Sword_Attack: 0.43, Punch_Cross: 0.25 } as const;
+
 export const RIG_CLIPS: Record<RigPose, ClipSpec> = {
   idle: { clip: 'Idle_Loop', loop: true, blendIn: 0.25 },
   walk: { clip: 'Walk_Loop', loop: true, blendIn: 0.2, nativeSpeed: 1.0 },
@@ -66,10 +72,10 @@ export const RIG_CLIPS: Record<RigPose, ClipSpec> = {
     fallback: 'no strafe clip: the hips turn toward the travel direction; backwards, the jog reverses' },
   guard: { clip: 'Sword_Idle', loop: true, blendIn: 0.08,
     fallback: 'no guard clip: the sword-ready stance stands in; legs are still while moving' },
-  attack1: { clip: 'Sword_Attack', loop: false, blendIn: 0.06, startAt: 0.2, strikeAt: 0.41 },
-  attack2: { clip: 'Punch_Cross', loop: false, blendIn: 0.06, startAt: 0.1, strikeAt: 0.25,
+  attack1: { clip: 'Sword_Attack', loop: false, blendIn: 0.06, startAt: 0.2, strikeAt: CLIP_STRIKE.Sword_Attack },
+  attack2: { clip: 'Punch_Cross', loop: false, blendIn: 0.06, startAt: 0.1, strikeAt: CLIP_STRIKE.Punch_Cross,
     fallback: 'one sword swing in the free set: step 2 is the cross punch as a thrust, sword along the fist' },
-  attack3: { clip: 'Sword_Attack', loop: false, blendIn: 0.12, startAt: 0.15, strikeAt: 0.42, ease: 2,
+  attack3: { clip: 'Sword_Attack', loop: false, blendIn: 0.12, startAt: 0.15, strikeAt: CLIP_STRIKE.Sword_Attack, ease: 2,
     fallback: 'no finisher: the swing from its coil, wind-up held, released twice as fast, with a lunge' },
   dodge: { clip: 'Roll', loop: false, blendIn: 0.05, startAt: 0.1, endAt: 1.0 },
   hurt: { clip: 'Hit_Chest', loop: false, blendIn: 0.04, startAt: 0, endAt: 0.33 },
@@ -77,12 +83,6 @@ export const RIG_CLIPS: Record<RigPose, ClipSpec> = {
   talk: { clip: 'Idle_Talking_Loop', loop: true, blendIn: 0.3 },
   interact: { clip: 'Interact', loop: false, blendIn: 0.15 },
 };
-
-/**
- * Clip time at which each blow's clip is at its most extended, where the hit should be seen: the
- * blade crossing the front (Sword_Attack, DEF-hand.R scrub) or the fist fully out (Punch_Cross).
- */
-export const CLIP_STRIKE: Readonly<Record<string, number>> = { Sword_Attack: 0.43, Punch_Cross: 0.25 };
 
 /** Movement poses switch where the authored speeds are nearest: walk 1.0, jog 2.5, sprint 3.2+. */
 export const MOVE_SPLITS = { idle: 0.2, walk: 1.8, run: 4.2 } as const;

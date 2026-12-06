@@ -12,18 +12,17 @@
  * - Locked on and moving, the hips turn toward the travel direction while the chest stays on the
  *   target, so the jog's legs run where the body goes (the free set has no strafe clip).
  *
- * The look. The mannequin is recoloured from the palette by the joint each vertex follows most
- * (skin at the head and hands, tunic on the body, dark legs, wooden shoes), and reshaped to the
- * people bible's carved-toy child (design/ART_DIRECTION.md: "large heads and hands, simple faces"):
- * - Once, at load, the mannequin's sculpted muscle is smoothed away (`smoothBody`, below the
- *   head and hands), so the body reads as carved wood, not anatomy.
- * - Once, at load, the body is rebuilt in its bind pose (`reshape`): legs and arms shorter and
- *   thicker, hips and chest wider. Each bone scales its own vertices in its own frame, and its
- *   children's offsets move with it; the bind matrices are rebuilt to match. No bone carries a
- *   scale, so nothing shears when a knee or an elbow bends.
- * - Every frame, after the mixer (the clips key every bone's offset): the shortened offsets go back
- *   on, the hips come down by what the legs lost, and the head (2.4) and hands (1.35) scale up.
- * - A hair cap, two dot eyes and a flared tunic skirt ride on the head and hip bones.
+ * The look. Behind a flag, off by default (GameOptions.rigFigure): the mannequin's body is not
+ * yet the people bible's carved toy; that body is #33/#149's, made with /model. Until then, only
+ * recolouring and add-ons: each vertex takes a palette colour by the joint it follows most (skin
+ * at the head and hands, tunic on the body, dark legs, wooden shoes); after the mixer the head
+ * scales to 1.75 and the hands to 1.35; a hair cap, dot eyes and a tunic skirt ride on the bones.
+ *
+ * The three blows read from the play camera, behind the player:
+ * - Step 1, the swing: the blade sweeps across the front.
+ * - Step 2, the thrust: the cross punch with the legs held in the sword stance (Sword_Idle's first
+ *   frame), and the sword angled out to the sword side and up, so the blade clears the body.
+ * - Step 3, the lunge: the hips drop and step in, the chest pitches over the blow, the feet spread.
  *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
@@ -35,27 +34,17 @@ import { RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotTime, ty
 
 /** The mannequin is 1.83 m; the player is a child of about 1.45 m (design/ART_DIRECTION.md). */
 export const PLAYER_RIG_SCALE = 0.8;
-/** Toy proportions on the mannequin's bones, re-applied after the mixer every frame. */
-export const HEAD_SCALE = 2.4;
+/** Bigger head and hands on the mannequin's bones, re-applied after the mixer every frame. */
+export const HEAD_SCALE = 1.75;
 export const HAND_SCALE = 1.35;
 /** Most the hips turn from the chest while strafing, radians, and how fast they get there (1/s). */
 const LEG_TURN_MAX = 1.3;
 const LEG_TURN_RATE = 12;
 
-/**
- * Bind-pose reshaping, per bone, in the bone's own frame: [across, along the bone, across]. The
- * mannequin is about 1:7.5 head to height; with these and HEAD_SCALE the child is about 1:3.3.
- */
-const SHAPES: readonly [RegExp, readonly [number, number, number]][] = [
-  [/^DEF-(thigh|shin)/, [1.25, 0.76, 1.25]],
-  [/^DEF-(upper_arm|forearm)/, [1.2, 0.86, 1.2]],
-  [/^DEF-spine/, [1.22, 1, 1.15]],
-  [/^DEF-hips$/, [1.15, 1, 1.15]],
-];
-/** How far the sword turns (radians about the hand's x) from the swing grip to the thrust's. */
-const THRUST_GRIP = 1.8;
+/** The thrust's blade direction in the player's frame: [toward the sword side, up, ahead]. */
+const THRUST_DIR = [1, 0.15, 0.85] as const;
 /** Step 3's lunge at full weight: hips down and forward (rig units, before PLAYER_RIG_SCALE), chest pitch (radians). */
-const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42 } as const;
+const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32 } as const;
 
 const SKIN_BONES = /^DEF-(head|neck|hand|f_|thumb)/;
 const LEG_BONES = /^DEF-(thigh|shin)/;
@@ -75,10 +64,10 @@ export class PlayerFigure {
   private spine: THREE.Object3D | null = null;
   private sword: THREE.Object3D | null = null;
   private swordTip: THREE.Object3D | null = null;
-  /** Bones whose offsets the reshape shortened, with the parent's shape to re-apply after the mixer. */
-  private shaped: [THREE.Object3D, THREE.Vector3][] = [];
-  /** The hips' height in the clips is scaled by this, so the shorter legs still reach the ground. */
-  private hipDrop = 1;
+  private thighs: THREE.Object3D[] = [];
+  private meshes: THREE.SkinnedMesh[] = [];
+  /** Step 3's lunge shape (0..1) on the last frame it was the pose, so an interrupted lunge fades out. */
+  private lunge = 0;
   /** Back-pedalling while strafing (with hysteresis, so the legs do not whip at the boundary). */
   private back = false;
   /** Current hip turn from the chest while strafing, radians; 0 otherwise. */
@@ -102,10 +91,7 @@ export class PlayerFigure {
     const byName = (n: string) => scene.getObjectByName(n) ?? scene.getObjectByName(n.replace('.', ''));
     const meshes: THREE.SkinnedMesh[] = [];
     scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
-    smoothBody(meshes);
-    const r = reshape(meshes);
-    this.shaped = r.shaped;
-    this.hipDrop = r.hipDrop;
+    this.meshes = meshes;
     for (const m of meshes) {
       paintByBone(m);
       m.material = body;
@@ -116,6 +102,7 @@ export class PlayerFigure {
     this.head = byName('DEF-head') ?? null;
     this.hips = byName('DEF-hips') ?? null;
     this.spine = byName('DEF-spine.001') ?? null;
+    this.thighs = ['DEF-thigh.L', 'DEF-thigh.R'].map(byName).filter((h): h is THREE.Object3D => !!h);
     this.hands = ['DEF-hand.L', 'DEF-hand.R'].map(byName).filter((h): h is THREE.Object3D => !!h);
     const hand = byName('DEF-hand.R');
     if (hand) {
@@ -129,10 +116,9 @@ export class PlayerFigure {
     // In the head bone's frame +y runs up through the skull and +z is the face (bind-pose bounds:
     // x +-0.087, y -0.016..0.26, z -0.123..0.110 m, before HEAD_SCALE).
     if (this.head) {
-      // A bowl cut: the cap sits low and level enough that no scalp shows through its crown.
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.6), mat(PALETTE.hair));
-      hair.position.set(0, 0.112, -0.01);
-      hair.rotation.x = -0.12;
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.128, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(PALETTE.hair));
+      hair.position.set(0, 0.125, -0.012);
+      hair.rotation.x = -0.3;
       hair.castShadow = true;
       this.head.add(hair);
       const eye = mat(0x1a1410);
@@ -145,7 +131,7 @@ export class PlayerFigure {
     // The tunic's skirt and belt, on the hips (bind-pose bounds x +-0.137, y -0.06..0.16, z -0.08..0.15).
     if (this.hips) {
       const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.25, 8, 1, true), mat(PALETTE.tunic, { side: THREE.DoubleSide }));
-      skirt.position.set(0, 0.03, 0.03);
+      skirt.position.set(0, 0.02, 0.03);
       skirt.castShadow = true;
       this.hips.add(skirt);
       const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.045, 8), mat(PALETTE.tunicDark));
@@ -157,6 +143,9 @@ export class PlayerFigure {
 
     this.mixer = new THREE.AnimationMixer(scene);
     const clipsByName = new Map(clips.map((c) => [c.name, c]));
+    // The thrust keeps its feet: Punch_Cross's legs and hip height give way to the sword stance's.
+    const punch = clipsByName.get(RIG_CLIPS.attack2.clip), stance = clipsByName.get(RIG_CLIPS.guard.clip);
+    if (punch && stance) clipsByName.set(punch.name, plantLegs(punch, stance));
     const used = new Set<string>();
     for (const pose of RIG_POSES) {
       const spec = RIG_CLIPS[pose];
@@ -223,8 +212,6 @@ export class PlayerFigure {
 
   /** The clips key every bone's scale and rotation, so the look goes on after the mixer. */
   private applyLook(stateTime: number): void {
-    for (const [bone, s] of this.shaped) bone.position.multiply(s);
-    if (this.hips) this.hips.position.z *= this.hipDrop;   // the hips' parent frame has z up
     this.head?.scale.setScalar(HEAD_SCALE);
     for (const h of this.hands) h.scale.setScalar(HAND_SCALE);
     if (this.hips && this.spine && Math.abs(this.legYaw) > 1e-3) {
@@ -240,14 +227,31 @@ export class PlayerFigure {
       const h = hipsWorld;
       this.spine.quaternion.premultiply(_q4.copy(h).invert().multiply(turn.invert()).multiply(h));
     }
-    // The thrust: the sword turns from across the fist to along it while step 2 plays.
+    // The thrust: the sword turns from the swing grip (across the fist) to point out along
+    // THRUST_DIR, mirrored to whichever side the sword hand is on.
     const thrust = this.weight('attack2');
-    if (this.sword) this.sword.rotation.x = Math.PI / 2 - THRUST_GRIP * thrust;
+    if (this.sword) {
+      this.sword.quaternion.setFromEuler(_e.set(Math.PI / 2, 0, 0));
+      const hand = this.sword.parent;
+      if (thrust > 0 && hand) {
+        this.root.updateWorldMatrix(true, true);
+        const side = Math.sign(this.root.worldToLocal(hand.getWorldPosition(_v1)).x) || -1;
+        const dir = _v1.set(THRUST_DIR[0] * side, THRUST_DIR[1], THRUST_DIR[2]).normalize();
+        // sword (in hand) = hand^-1 * root * (blade +y onto dir)
+        const want = _q2.setFromUnitVectors(_up, dir).premultiply(this.root.getWorldQuaternion(_q1));
+        want.premultiply(hand.getWorldQuaternion(_q3).invert());
+        this.sword.quaternion.slerp(want, thrust);
+      }
+    }
     // The finisher's lunge rises through its wind-up, peaks on the strike and eases off in recovery.
+    // Cut short (a roll, a hit), the shape it had holds and fades out with the clip's weight.
     const w3 = this.weight('attack3');
+    if (this.pose === 'attack3') {
+      const u = stateTime / oneShotLeadIn('attack3')!;
+      this.lunge = u <= 1 ? smoothstep(0.35, 1, u) : Math.max(0, 1 - (u - 1) * 1.2);
+    }
     if (w3 > 0 && this.hips && this.spine) {
-      const lead = oneShotLeadIn('attack3')!, u = stateTime / lead;
-      const k = w3 * (u <= 1 ? smoothstep(0.35, 1, u) : Math.max(0, 1 - (u - 1) * 1.2));
+      const k = w3 * this.lunge;
       this.hips.position.z -= LUNGE.drop * k;
       this.hips.position.y -= LUNGE.step * k;   // the hips' parent frame has -y forward
       // Pitch the chest forward about the figure's own side axis (world), over the hips.
@@ -256,6 +260,15 @@ export class PlayerFigure {
       const side = _v1.set(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(_q1));
       const pitch = _q2.setFromAxisAngle(side, LUNGE.pitch * k);
       this.spine.quaternion.premultiply(_q4.copy(h).invert().multiply(pitch).multiply(h));
+      // The feet spread to carry the dropped hips, so the lunge reads from behind as well.
+      const fwd = _v1.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q1));
+      for (const t of this.thighs) {
+        const out = Math.sign(this.root.worldToLocal(t.getWorldPosition(_v2)).x) || 1;
+        t.parent!.updateWorldMatrix(true, false);
+        const p = t.parent!.getWorldQuaternion(_q3);
+        const tilt = _q2.setFromAxisAngle(fwd, out * LUNGE.spread * k);
+        t.quaternion.premultiply(_q4.copy(p).invert().multiply(tilt).multiply(p));
+      }
     }
   }
 
@@ -273,12 +286,35 @@ export class PlayerFigure {
     return this.root.worldToLocal(out);
   }
 
+  /**
+   * For tests: how far the sword's tip lies outside the body's screen rectangle, in pixels (the
+   * skinned body only, as posed now; negative when the tip is over the body). Slow: tests only.
+   */
+  tipClearance(camera: THREE.Camera, width: number, height: number): number {
+    if (!this.swordTip || !this.meshes.length) return 0;
+    this.root.updateWorldMatrix(true, true);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const v = _v1;
+    for (const m of this.meshes) {
+      m.skeleton.update();
+      const P = m.geometry.attributes.position;
+      for (let i = 0; i < P.count; i += 2) {
+        m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).project(camera);
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+    }
+    const t = this.swordTip.getWorldPosition(v).project(camera);
+    const dx = Math.max(x0 - t.x, t.x - x1) * width / 2, dy = Math.max(y0 - t.y, t.y - y1) * height / 2;
+    return dx > 0 || dy > 0 ? Math.hypot(Math.max(0, dx), Math.max(0, dy)) : Math.max(dx, dy);
+  }
+
   /** Clip time of the current pose, for tests. */
   get clipTime(): number { return this.current?.time ?? 0; }
 }
 
 const _up = new THREE.Vector3(0, 1, 0);
-const _v1 = new THREE.Vector3();
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _e = new THREE.Euler();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
 
 function smoothstep(a: number, b: number, x: number): number {
@@ -286,150 +322,21 @@ function smoothstep(a: number, b: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/**
- * Rebuilds the skinned meshes in their bind pose to the toy proportions in SHAPES. Each bone scales
- * the vertices it carries in its own frame, about its head; each child's offset from its parent
- * scales by the parent's shape, so a shortened shin carries the foot up with it. The meshes' bind
- * matrices are rebuilt to match. Returns the bones whose offsets must be re-scaled after the mixer
- * (the clips key every offset), and the factor for the hips' height.
- */
-function reshape(meshes: THREE.SkinnedMesh[]): { shaped: [THREE.Object3D, THREE.Vector3][]; hipDrop: number } {
-  const first = meshes[0];
-  if (!first) return { shaped: [], hipDrop: 1 };
-  const shapeOf = (b: THREE.Object3D) => {
-    const hit = SHAPES.find(([re]) => re.test(b.name));
-    return hit ? new THREE.Vector3(...hit[1]) : null;
-  };
-  // Bind (old) and reshaped (new) world matrices of every bone, in the skin's bind space.
-  const bones = first.skeleton.bones;
-  const oldBind = new Map<THREE.Object3D, THREE.Matrix4>();
-  bones.forEach((b, i) => oldBind.set(b, first.skeleton.boneInverses[i].clone().invert()));
-  const hips = bones.find((b) => /^DEF-hips$/.test(b.name));
-  const legBones = bones.filter((b) => /^DEF-(shin|foot)[.]?L$/.test(b.name));
-  const legLost = legBones.reduce((s, b) => {
-    const ps = b.parent && shapeOf(b.parent);
-    return s + b.position.length() * (ps ? 1 - ps.y : 0);
-  }, 0);
-  const hipDrop = hips && hips.position.z > 0.1 ? (hips.position.z - legLost) / hips.position.z : 1;
-  const newBind = new Map<THREE.Object3D, THREE.Matrix4>();
-  const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
-  const local = new THREE.Matrix4();
-  const shaped: [THREE.Object3D, THREE.Vector3][] = [];
-  const visit = (b: THREE.Object3D): THREE.Matrix4 => {
-    const have = newBind.get(b);
-    if (have) return have;
-    const old = oldBind.get(b)!;
-    const parent = b.parent && oldBind.has(b.parent) ? b.parent : null;
-    let m: THREE.Matrix4;
-    if (!parent) m = old.clone();
-    else {
-      local.copy(oldBind.get(parent)!).invert().multiply(old).decompose(pos, quat, scl);
-      const ps = shapeOf(parent);
-      if (ps) { pos.multiply(ps); shaped.push([b, ps]); }
-      if (b === hips) pos.z *= hipDrop;
-      m = visit(parent).clone().multiply(local.compose(pos, quat, scl));
-    }
-    newBind.set(b, m);
-    return m;
-  };
-  bones.forEach(visit);
-  // Per bone, the bind-space map from old vertex to new: newBind * shape * oldBind^-1.
-  const remap = new Map<THREE.Object3D, THREE.Matrix4>();
-  for (const b of bones) {
-    const s = shapeOf(b);
-    const m = newBind.get(b)!.clone();
-    if (s) m.multiply(new THREE.Matrix4().makeScale(s.x, s.y, s.z));
-    remap.set(b, m.multiply(oldBind.get(b)!.clone().invert()));
-  }
-  const v = new THREE.Vector3(), acc = new THREE.Vector3(), t = new THREE.Vector3();
-  for (const mesh of meshes) {
-    const g = mesh.geometry, P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight;
-    const mats = mesh.skeleton.bones.map((b) => remap.get(b) ?? new THREE.Matrix4());
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).applyMatrix4(mesh.bindMatrix);
-      acc.set(0, 0, 0);
-      let wsum = 0;
-      for (let k = 0; k < 4; k++) {
-        const w = W.getComponent(i, k);
-        if (w <= 0) continue;
-        acc.addScaledVector(t.copy(v).applyMatrix4(mats[J.getComponent(i, k)]), w);
-        wsum += w;
-      }
-      if (wsum > 0) P.setXYZ(i, ...acc.multiplyScalar(1 / wsum).applyMatrix4(mesh.bindMatrixInverse).toArray());
-    }
-    P.needsUpdate = true;
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
-    mesh.skeleton.boneInverses = mesh.skeleton.bones.map((b) => (newBind.get(b) ?? new THREE.Matrix4()).clone().invert());
-  }
-  return { shaped, hipDrop };
-}
+
 
 /**
- * Taubin smoothing (a shrink step, then an inflate step, so the limbs keep their girth) of every
- * vertex not carried mostly by the head or hands. Vertices at the same place, in any of the
- * meshes (the body and its joint panels), move together, so no seam opens.
+ * A copy of `clip` whose legs and hip height hold `stance`'s first frame: the upper body plays the
+ * blow, the feet stay planted. Track names are `<bone>.<property>`, dots dropped from bone names.
  */
-function smoothBody(meshes: THREE.SkinnedMesh[], iterations = 30): void {
-  const key = (x: number, y: number, z: number) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
-  const ids = new Map<string, number>();
-  const slot: Int32Array[] = [];
-  const pts: number[] = [];
-  const free: boolean[] = [];
-  for (const mesh of meshes) {
-    const g = mesh.geometry, P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight;
-    const bones = mesh.skeleton.bones.map((b) => b.name);
-    const s = new Int32Array(P.count);
-    for (let i = 0; i < P.count; i++) {
-      const k = key(P.getX(i), P.getY(i), P.getZ(i));
-      let id = ids.get(k);
-      if (id === undefined) { id = free.length; ids.set(k, id); pts.push(P.getX(i), P.getY(i), P.getZ(i)); free.push(true); }
-      let best = 0, w = -1;
-      for (let c = 0; c < 4; c++) if (W.getComponent(i, c) > w) { w = W.getComponent(i, c); best = J.getComponent(i, c); }
-      if (SKIN_BONES.test(bones[best]) || SHOE_BONES.test(bones[best])) free[id] = false;
-      s[i] = id;
-    }
-    slot.push(s);
-  }
-  // Neighbours as flat arrays (edges of every triangle, both ways, duplicates harmless).
-  const n = free.length;
-  const deg = new Int32Array(n + 1);
-  const tris: number[] = [];
-  meshes.forEach((mesh, m) => {
-    const idx = mesh.geometry.index;
-    if (!idx) return;
-    for (let f = 0; f < idx.count; f++) tris.push(slot[m][idx.getX(f)]);
+function plantLegs(clip: THREE.AnimationClip, stance: THREE.AnimationClip): THREE.AnimationClip {
+  const planted = (n: string) => /^DEF-(thigh|shin|foot|toe)/.test(n) || n === 'DEF-hips.position';
+  const held = stance.tracks.filter((t) => planted(t.name)).map((t) => {
+    const size = t.getValueSize();
+    const T = t.constructor as new (name: string, times: number[], values: number[]) => THREE.KeyframeTrack;
+    return new T(t.name, [0], Array.from(t.values.slice(0, size)));
   });
-  for (let f = 0; f < tris.length; f += 3) for (let e = 0; e < 3; e++) deg[tris[f + e]] += 2;
-  const start = new Int32Array(n + 1);
-  for (let v = 0; v < n; v++) start[v + 1] = start[v] + deg[v];
-  const adj = new Int32Array(start[n]), fill = start.slice(0, n);
-  for (let f = 0; f < tris.length; f += 3) {
-    for (let e = 0; e < 3; e++) {
-      const v = tris[f + e];
-      adj[fill[v]++] = tris[f + (e + 1) % 3];
-      adj[fill[v]++] = tris[f + (e + 2) % 3];
-    }
-  }
-  const p = Float64Array.from(pts), next = new Float64Array(p.length);
-  for (let it = 0; it < iterations * 2; it++) {
-    const f = it % 2 === 0 ? 0.5 : -0.53;
-    for (let v = 0; v < n; v++) {
-      const o = v * 3, s0 = start[v], s1 = start[v + 1];
-      next[o] = p[o]; next[o + 1] = p[o + 1]; next[o + 2] = p[o + 2];
-      if (!free[v] || s1 === s0) continue;
-      let x = 0, y = 0, z = 0;
-      for (let j = s0; j < s1; j++) { const u = adj[j] * 3; x += p[u]; y += p[u + 1]; z += p[u + 2]; }
-      const k = 1 / (s1 - s0);
-      next[o] += f * (x * k - p[o]); next[o + 1] += f * (y * k - p[o + 1]); next[o + 2] += f * (z * k - p[o + 2]);
-    }
-    p.set(next);
-  }
-  meshes.forEach((mesh, m) => {
-    const P = mesh.geometry.attributes.position;
-    for (let i = 0; i < P.count; i++) { const o = slot[m][i] * 3; P.setXYZ(i, p[o], p[o + 1], p[o + 2]); }
-    P.needsUpdate = true;
-  });
+  const names = new Set(held.map((t) => t.name));
+  return new THREE.AnimationClip(clip.name, clip.duration, [...clip.tracks.filter((t) => !names.has(t.name)), ...held]);
 }
 
 function wrapAngle(a: number): number {
