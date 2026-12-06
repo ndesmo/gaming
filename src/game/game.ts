@@ -660,7 +660,10 @@ export class Game {
     r.root.visible = !(p.invuln > 0 && p.state !== 'dodge' && Math.floor(this.elapsed * 20) % 2 === 0);
     if (this.figure.ready) {
       r.body.visible = false;
-      this.figure.update(poseFor(p.state, p.speed, { combo: p.combo, guarding: p.guarding, lockedOn: this.lockTarget !== null }), p.speed, p.stateTime, frameDt);
+      // Travel direction relative to facing, for the strafe's hip turn.
+      const travelYaw = p.speed > 0.2 ? Math.atan2(p.vx, p.vz) - p.yaw : 0;
+      this.figure.update(poseFor(p.state, p.speed, { combo: p.combo, guarding: p.guarding, lockedOn: this.lockTarget !== null }),
+        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)));
       return;
     }
     const run = Math.min(1, p.speed / TUNING.runSpeed);
@@ -772,7 +775,7 @@ export class Game {
       tick: this.loop.ticks,
       mode: this.mode,
       player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
-      figure: { rig: this.figure.ready, pose: this.figure.pose, clipTime: round(this.figure.clipTime) },
+      figure: { rig: this.figure.ready, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw) },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },
       lockTarget: this.lockTarget?.id ?? null,
       enemies: this.briars.map(({ b }) => ({ id: b.id, state: b.state, stateTime: round(b.stateTime), hitstop: round(b.hitstop), health: b.health, x: round(b.x), z: round(b.z) })),

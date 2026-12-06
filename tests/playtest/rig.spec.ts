@@ -1,8 +1,8 @@
 // The shared rig (#146) is served by the built game at the URL the clip table names, with its
 // binary buffer beside it; this guards the path and the deploy.
 import { expect, test } from '@playwright/test';
-import { begin, hold, open, state, step, tap } from './harness';
-import { RIG_CLIPS, RIG_URL, oneShotLeadIn, oneShotRate } from '../../src/render/rig-clips';
+import { begin, checkpoint, hold, open, state, step, tap } from './harness';
+import { RIG_CLIPS, RIG_URL, oneShotLeadIn, oneShotTime } from '../../src/render/rig-clips';
 
 test('the shared rig and its buffer are served by the build', async ({ page }) => {
   await open(page);
@@ -35,25 +35,23 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   await shot('1-run');
   await step(page, 30);
 
-  // The first swing: hold the frame on the strike and compare clip time with the table.
-  await page.keyboard.down('KeyJ');
-  s = await step(page, 1);
-  await page.keyboard.up('KeyJ');
-  expect(s.figure.pose).toBe('attack1');
-  const a = RIG_CLIPS.attack1, lead = oneShotLeadIn('attack1')!;
-  while (s.player.state === 'attack' && s.player.stateTime < lead) s = await step(page, 1);
-  const want = a.startAt! + s.player.stateTime * oneShotRate('attack1');
-  expect(Math.abs(s.figure.clipTime - want)).toBeLessThan(0.01);
-  expect(Math.abs(s.figure.clipTime - a.strikeAt!)).toBeLessThan(0.08);
-  await shot('2-attack1-strike');
-
-  // Chain the second and third steps with real presses.
-  const seen = new Set<string>([s.figure.pose]);
-  for (let i = 0; i < 60 && s.player.state === 'attack'; i++) {
-    if (i % 4 === 0) await page.keyboard.down('KeyJ');
-    s = await step(page, 1);
-    await page.keyboard.up('KeyJ');
-    if (s.figure.pose && !seen.has(s.figure.pose)) { seen.add(s.figure.pose); s = await step(page, 6); await shot(`3-${s.figure.pose}`); }
+  // Three swings, chained with real presses. Each step is held on its strike tick (the middle of
+  // the simulation's hit window): the clip time there must be the table's strike, where the blade
+  // crosses the front. The next press goes in only after the check, so the chain happens then.
+  const seen = new Set<string>();
+  await tap(page, 'KeyJ', 0);
+  for (const pose of ['attack1', 'attack2', 'attack3'] as const) {
+    s = await state(page);
+    for (let i = 0; i < 30 && s.figure.pose !== pose; i++) s = await step(page, 1);
+    expect(s.figure.pose).toBe(pose);
+    seen.add(pose);
+    const lead = oneShotLeadIn(pose)!;
+    while (s.player.state === 'attack' && s.player.stateTime < lead) s = await step(page, 1);
+    expect(s.figure.pose).toBe(pose);
+    expect(Math.abs(s.figure.clipTime - oneShotTime(pose, s.player.stateTime)!)).toBeLessThan(0.01);
+    expect(Math.abs(s.figure.clipTime - RIG_CLIPS[pose].strikeAt!)).toBeLessThan(0.08);
+    await shot(`2-${pose}-strike`);
+    if (pose !== 'attack3') await tap(page, 'KeyJ', 0);
   }
   expect([...seen]).toEqual(expect.arrayContaining(['attack1', 'attack2', 'attack3']));
   s = await step(page, 30);
@@ -68,5 +66,25 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   s = await step(page, 60);
   expect(s.figure.pose).toBe('idle');
   expect(s.player.castsShadow).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+// Locked on, the chest stays on the target while the hips turn toward the travel direction; moving
+// away, the hips face the target again and the jog runs backwards (the free set has no strafe clip).
+test('the player on the rig: strafing turns the legs where the body goes', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page);
+  await begin(page);
+  await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
+  let s = await tap(page, 'KeyQ', 2);
+  expect(s.lockTarget).toBeTruthy();
+  s = await hold(page, ['KeyD'], 18);
+  expect(s.figure.pose).toBe('strafe');
+  expect(Math.abs(s.figure.legYaw)).toBeGreaterThan(0.9);
+  await shot('5-strafe-side');
+  s = await hold(page, ['KeyS'], 18);
+  expect(s.figure.pose).toBe('strafe');
+  expect(Math.abs(s.figure.legYaw)).toBeLessThan(0.5);
+  await shot('6-strafe-back');
   expect(errors).toEqual([]);
 });
