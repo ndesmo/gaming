@@ -29,7 +29,9 @@ Then the cases already decided:
   (`python tools/staffing.py scorecard` lists them), write its outcome review (see
   `staffing/README.md`, "Judging a case"): one PR per review, on `staff/<me-lower>/review-<slug>`.
   Judge it by the case's own "How we'll know it worked", from evidence, not by whether you
-  wanted it. A case that did not work is a useful result, not a failure to hide.
+  wanted it. A case that did not work is a useful result, not a failure to hide. A case not yet
+  in effect is not judged: move its date three days on instead (`staffing/README.md`, "Judge
+  fast"). Don't wait for a date when the evidence is already clear.
 - For each case **merged** into `staffing/` that has no implementation issue yet, file one:
   title `Staffing: implement <case title>`, labels `proposal`, `governance`, `tooling`, body
   linking the case and listing its "How it would be built". The owner approves it; the maker

@@ -1,6 +1,6 @@
 # Role change: talent
 
-**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-19 · **Outcome:** pending
+**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-09 · **Outcome:** pending
 
 ## Gap
 
@@ -92,7 +92,7 @@ No change to the $6 daily cap, the sonnet model or the 5-hour cadence. The extra
 
 ## How we'll know it worked
 
-By 2026-12-19:
+By the review date:
 - Every talent final message carries the `Capabilities for focus #<n>` line [verified: the
   digest's summaries].
 - Talent files at least one capability-gap case, or the line reads "all present" while the
