@@ -66,6 +66,13 @@ export class Player {
   /** Animation phase for walking, advanced by distance travelled. */
   stride = 0;
   speed = 0;
+  /**
+   * How fast the facing turned on the last tick, rad/s (signed like yaw; 0 when it did not turn
+   * toward the steering). Set once per tick and held between ticks, so presentation that reads it
+   * (the lean) does not depend on the frame rate. Snaps of facing (an attack or a dodge aimed at
+   * the stick) are not turns and do not count.
+   */
+  yawRate = 0;
 
   constructor(private events: PlayerEvents) {}
 
@@ -105,6 +112,7 @@ export class Player {
     // times the windows) does not advance while held.
     if (frozen) return { dx: 0, dy: 0, dz: 0 };
     this.stateTime += dt;
+    this.yawRate = 0;
 
     // Camera-relative intent. The camera looks along (sin, cos), so screen-right is (-cos, sin).
     const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
@@ -194,7 +202,9 @@ export class Player {
     let d = target - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     const step = TUNING.turnRate * dt;
-    this.yaw += Math.abs(d) < step ? d : Math.sign(d) * step;
+    const turned = Math.abs(d) < step ? d : Math.sign(d) * step;
+    this.yaw += turned;
+    this.yawRate = turned / dt;
   }
 
   /**
