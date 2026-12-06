@@ -46,13 +46,18 @@ const LEG_TURN_RATE = 12;
 /** The thrust's blade direction in the player's frame: [toward the sword side, up, ahead]. */
 const THRUST_DIR = [1, 0.15, 0.85] as const;
 /**
- * Step 3's overhead chop, blade directions in the player's frame (as THRUST_DIR): raised above the
- * head through the held wind-up, then brought down ahead and a little out to the sword side.
- * `raise` and `fall` are the spans of the lead-in (0..1) the blade turns up over and comes down over.
+ * Step 3's raised-blade finisher, blade directions in the player's frame (as THRUST_DIR): raised
+ * above the head early in the wind-up, then brought down ahead, low and a little out to the sword
+ * side. `raise` and `fall` are the spans of the lead-in (0..1) it turns up over and comes down
+ * over; the lead-in ends on the tick the simulation resolves the hit, so the contact frame and the
+ * hitstop hold the blade down, not overhead.
  */
-const CHOP = { up: [0.1, 1, -0.3], down: [0.35, 0.08, 1], raise: [0.05, 0.35], fall: [0.82, 1] } as const;
-/** Step 3's lunge at full weight: hips down and forward (rig units, before PLAYER_RIG_SCALE), chest pitch (radians). */
-const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32 } as const;
+const CHOP = { up: [0, 1, -0.12], down: [0.7, 0.12, 1], raise: [0, 0.35], fall: [0.45, 1] } as const;
+/**
+ * Step 3's lunge at full weight: hips down and forward (rig units, before PLAYER_RIG_SCALE), chest
+ * pitch (radians), leg spread (radians); `ease` is how fast it lets go after the strike (1/s).
+ */
+const LUNGE = { drop: 0.13, step: 0.16, pitch: 0.42, spread: 0.32, ease: 6.5 } as const;
 
 const SKIN_BONES = /^DEF-(head|neck|hand|f_|thumb)/;
 const LEG_BONES = /^DEF-(thigh|shin)/;
@@ -240,17 +245,20 @@ export class PlayerFigure {
       const h = hipsWorld;
       this.spine.quaternion.premultiply(_q4.copy(h).invert().multiply(turn.invert()).multiply(h));
     }
-    // The thrust: the sword turns from the swing grip (across the fist) to point out along
-    // THRUST_DIR, mirrored to whichever side the sword hand is on.
-    // The finisher: the blade goes up over the head through the held wind-up (a tall, upright
+    // The finisher: the blade goes up over the head early in the wind-up (a tall, upright
     // silhouette from behind, where the first swing coils low behind the shoulder), then chops
-    // down ahead on the strike. Cut short, it holds and fades out with the clip's weight.
+    // down ahead, landing on the hit tick. Cut short, it holds and fades out with the clip's weight.
     const w3 = this.weight('attack3');
     if (this.pose === 'attack3') {
-      const u = stateTime / oneShotLeadIn('attack3')!;
+      const lead = oneShotLeadIn('attack3')!, u = stateTime / lead;
       this.chopUp = smoothstep(CHOP.raise[0], CHOP.raise[1], u);
       this.chopDown = smoothstep(CHOP.fall[0], CHOP.fall[1], u);
+      // The finisher's lunge rises through its wind-up, peaks on the strike and eases off in
+      // recovery. Cut short (a roll, a hit), the shape it had holds and fades out with the weight.
+      this.lunge = u <= 1 ? smoothstep(0.35, 1, u) : Math.max(0, 1 - (stateTime - lead) * LUNGE.ease);
     }
+    // The thrust: the sword turns from the swing grip (across the fist) to point out along
+    // THRUST_DIR, mirrored to whichever side the sword hand is on.
     const thrust = this.weight('attack2');
     if (this.sword) {
       this.sword.quaternion.setFromEuler(_e.set(Math.PI / 2, 0, 0));
@@ -261,12 +269,6 @@ export class PlayerFigure {
         const d = [0, 1, 2].map((i) => CHOP.up[i] * (1 - t) + CHOP.down[i] * t) as [number, number, number];
         this.pointSword(hand, d, w3 * this.chopUp);
       }
-    }
-    // The finisher's lunge rises through its wind-up, peaks on the strike and eases off in recovery.
-    // Cut short (a roll, a hit), the shape it had holds and fades out with the clip's weight.
-    if (this.pose === 'attack3') {
-      const u = stateTime / oneShotLeadIn('attack3')!;
-      this.lunge = u <= 1 ? smoothstep(0.35, 1, u) : Math.max(0, 1 - (u - 1) * 1.2);
     }
     if (w3 > 0 && this.hips && this.spine) {
       const k = w3 * this.lunge;

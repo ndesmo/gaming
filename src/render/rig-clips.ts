@@ -77,8 +77,8 @@ export const RIG_CLIPS: Record<RigPose, ClipSpec> = {
   attack1: { clip: 'Sword_Attack', loop: false, blendIn: 0.06, startAt: 0.2, strikeAt: CLIP_STRIKE.Sword_Attack },
   attack2: { clip: 'Punch_Cross', loop: false, blendIn: 0.06, startAt: 0.1, strikeAt: CLIP_STRIKE.Punch_Cross,
     fallback: 'one sword swing in the free set: step 2 is the cross punch as a thrust, sword along the fist' },
-  attack3: { clip: 'Sword_Attack', loop: false, blendIn: 0.12, startAt: 0.15, strikeAt: CLIP_STRIKE.Sword_Attack, ease: 2,
-    fallback: 'no finisher: the swing from its coil, wind-up held, the blade raised overhead and chopped down, with a lunge' },
+  attack3: { clip: 'Sword_Attack', loop: false, blendIn: 0.06, startAt: 0.17, strikeAt: CLIP_STRIKE.Sword_Attack, ease: 2,
+    fallback: 'no finisher: the swing from its coil, wind-up held, the blade raised over the head and brought down, with a lunge' },
   dodge: { clip: 'Roll', loop: false, blendIn: 0.05, startAt: 0.1, endAt: 1.0 },
   hurt: { clip: 'Hit_Chest', loop: false, blendIn: 0.04, startAt: 0, endAt: 0.33 },
   down: { clip: 'Death01', loop: false, blendIn: 0.1 },
@@ -121,7 +121,9 @@ export function oneShotLeadIn(pose: RigPose): number | null {
   switch (pose) {
     case 'attack1': return a[0].windup + a[0].active / 2;
     case 'attack2': return a[1].windup + a[1].active / 2;
-    case 'attack3': return a[2].windup + a[2].active / 2;
+    // The finisher's strike lands on the tick the simulation resolves its hit (the window opening),
+    // so the contact frame, its cue and the hitstop show the blade down, not still coming.
+    case 'attack3': return a[2].windup;
     case 'dodge': return TUNING.dodge.duration;
     case 'hurt': return TUNING.hurt.duration;
     default: return null;

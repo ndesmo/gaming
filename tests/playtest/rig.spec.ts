@@ -45,7 +45,7 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   // the simulation's hit window): the clip time there must be the table's strike, where the blade
   // crosses the front. The next press goes in only after the check, so the chain happens then.
   const seen = new Set<string>();
-  const strikes: { pose: string; tip: number[]; clear: number; atStrike: number; windup: number[]; screen: number[] }[] = [];
+  const strikes: { pose: string; tip: number[]; clear: number; atStrike: number; windup: number[]; mid: number[]; raised: number[]; atHit: number[]; screen: number[] }[] = [];
   await tap(page, 'KeyJ', 0);
   for (const pose of ['attack1', 'attack2', 'attack3'] as const) {
     s = await state(page);
@@ -55,20 +55,24 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
     const lead = oneShotLeadIn(pose)!, opens = TUNING.attack[strikes.length].windup;
     // How far the tip shows clear of the body from the play camera, at best, between the hit
     // window opening and the strike: a sweep shows before it crosses the front, a thrust on it.
-    // The wind-up as the camera sees it: the tip on screen two thirds of the way to the strike.
-    let clear = -Infinity, windup: number[] | null = null;
+    // The wind-up as the camera sees it: the tip at its highest on screen before the hit window
+    // opens (and where it is then, player frame). And the tip on the tick the simulation resolves
+    // the hit, where the hit cue and the hitstop land.
+    let clear = -Infinity, windup: number[] | null = null, raised: number[] | null = null, atHit: number[] | null = null;
+    let shotWindup = false, mid: number[] = [0, 0];
     while (s.player.state === 'attack' && s.player.stateTime < lead) {
       s = await step(page, 1);
       if (s.player.stateTime >= opens - 1e-6) clear = Math.max(clear, s.figure.tipClear);
-      if (!windup && s.player.stateTime >= lead * 0.66) {
-        windup = s.figure.tipScreen;
-        await shot(`2-${pose}-windup`);
+      if (s.player.stateTime < opens - 1e-6 && (!windup || s.figure.tipScreen[1] > windup[1])) {
+        windup = s.figure.tipScreen; raised = s.figure.tip;
       }
+      if (!shotWindup && s.player.stateTime >= lead * 0.4) { shotWindup = true; mid = s.figure.tipScreen; await shot(`2-${pose}-windup`); }
+      if (!atHit && s.player.stateTime >= opens - 1e-6) atHit = s.figure.tip;
     }
     expect(s.figure.pose).toBe(pose);
     expect(Math.abs(s.figure.clipTime - oneShotTime(pose, s.player.stateTime)!)).toBeLessThan(0.01);
     expect(Math.abs(s.figure.clipTime - RIG_CLIPS[pose].strikeAt!)).toBeLessThan(0.08);
-    strikes.push({ pose, tip: s.figure.tip, clear, atStrike: s.figure.tipClear, windup: windup!, screen: s.figure.tipScreen });
+    strikes.push({ pose, tip: s.figure.tip, clear, atStrike: s.figure.tipClear, windup: windup!, mid, raised: raised!, atHit: atHit!, screen: s.figure.tipScreen });
     await shot(`2-${pose}-strike`);
     if (pose !== 'attack3') await tap(page, 'KeyJ', 0);
   }
@@ -91,13 +95,25 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   // The finisher's chop ends low and ahead, above the ground, not through it.
   expect(t3[1]).toBeLessThan(t1[1] - 0.3); expect(t3[1]).toBeGreaterThan(0.05); expect(t3[2]).toBeGreaterThan(1);
   // The finisher escalates where the player looks, from behind (screen pixels: [right of the
-  // body's centre, above its top]). Through its wind-up the blade stands up over the head, well
-  // above the first swing's coil; on the strike its tip is somewhere else on screen than the swing's.
+  // body's centre, above its top]). The wind-up is the simulation's 0.11 s, so the shape carries it:
+  // the blade stands straight up over the head (tip high and near the body's centre line), where
+  // the first swing coils it diagonally over the shoulder. Mid wind-up the two tips are well apart,
+  // and at its highest the finisher's stands taller. On the strike the tips differ again.
   const px = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const [w1, , w3] = strikes.map((x) => x.windup);
   expect(w3[1]).toBeGreaterThan(30);
-  expect(w3[1] - w1[1]).toBeGreaterThan(40);
+  expect(Math.abs(w3[0])).toBeLessThan(30);
+  expect(w3[1] - w1[1]).toBeGreaterThan(12);
+  expect(px(strikes[0].mid, strikes[2].mid)).toBeGreaterThan(40);
   expect(px(strikes[0].screen, strikes[2].screen)).toBeGreaterThan(40);
+  expect(px(strikes[1].screen, strikes[2].screen)).toBeGreaterThan(40);
+  // The finisher's contact frame (the tick the hit, its cue and the hitstop land on) shows the
+  // blade already down: tip ahead of the body and well below where it stood raised in the wind-up.
+  const f = strikes[2];
+  console.log('finisher raised/hit', JSON.stringify({ raised: f.raised, atHit: f.atHit }));
+  expect(f.raised[1]).toBeGreaterThan(1.6);
+  expect(f.atHit[2]).toBeGreaterThan(0.8);
+  expect(f.atHit[1]).toBeLessThan(f.raised[1] - 0.8);
   s = await step(page, 30);
 
   await page.keyboard.down('KeyW');

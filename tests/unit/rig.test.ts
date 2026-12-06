@@ -53,7 +53,7 @@ describe('shared rig', () => {
       const s = RIG_CLIPS[pose];
       const rate = oneShotRate(pose);
       const strikeGameTime = (s.strikeAt! - (s.startAt ?? 0)) / rate;
-      expect(strikeGameTime).toBeGreaterThanOrEqual(step.windup);
+      expect(strikeGameTime).toBeGreaterThanOrEqual(step.windup - 1e-9);
       expect(strikeGameTime).toBeLessThanOrEqual(step.windup + step.active);
       expect(Math.abs(rate)).toBeGreaterThan(0.5); expect(Math.abs(rate)).toBeLessThan(2.5);
       // The clip time at the strike tick is the strike, eased or not.
