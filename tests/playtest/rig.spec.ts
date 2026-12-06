@@ -169,3 +169,48 @@ test('the player on the rig: the combo from the side', async ({ page }, info) =>
   }
   expect(errors).toEqual([]);
 });
+
+// #148: procedural layers. A hard turn at a run leans the body into the turn, about its feet, and
+// it straightens on the straight; near the keeper the head turns toward them and lets go farther off.
+test('the player on the rig: leans into turns and looks at the keeper', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page, '&rig=1');
+  await begin(page);
+  await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
+  let s = await hold(page, ['KeyW'], 30);
+  expect(['run', 'sprint']).toContain(s.figure.pose);
+  expect(Math.abs(s.figure.lean)).toBeLessThan(0.02);
+  // Turn right on screen while running: the facing swings, and the lean goes the way it swings.
+  for (const k of ['KeyW', 'KeyD']) await page.keyboard.down(k);
+  let peak = 0, yaw0 = s.player.yaw, peakShot = false;
+  for (let i = 0; i < 12; i++) {
+    s = await step(page, 1);
+    if (Math.abs(s.figure.lean) > Math.abs(peak)) peak = s.figure.lean;
+    if (!peakShot && Math.abs(s.figure.lean) > 0.08) { peakShot = true; await shot('8-lean'); }
+  }
+  const swung = Math.atan2(Math.sin(s.player.yaw - yaw0), Math.cos(s.player.yaw - yaw0));
+  expect(Math.abs(swung)).toBeGreaterThan(0.5);
+  expect(Math.sign(peak)).toBe(Math.sign(swung));
+  expect(Math.abs(peak)).toBeGreaterThan(0.08);
+  expect(Math.abs(peak)).toBeLessThanOrEqual(0.2 + 1e-6);
+  s = await step(page, 30);
+  for (const k of ['KeyW', 'KeyD']) await page.keyboard.up(k);
+  expect(Math.abs(s.figure.lean)).toBeLessThan(0.03);
+  console.log(`lean: peak ${peak} rad over a ${swung} rad swing`);
+
+  // Six metres from the keeper, facing 0.7 rad to their left: the head turns right toward them.
+  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: 0 });
+  s = await step(page, 40);
+  expect(s.figure.pose).toBe('idle');
+  expect(s.figure.look[0]).toBeGreaterThan(0.45);
+  expect(s.figure.look[0]).toBeLessThanOrEqual(1.0 + 1e-6);
+  expect(s.figure.look[1]).toBeGreaterThan(0);   // the keeper is taller: the head tips up
+  await shot('9-look-keeper');
+  console.log(`look at the keeper: yaw ${s.figure.look[0]}, pitch ${s.figure.look[1]}`);
+  // Out of range, the head comes back to centre.
+  await checkpoint(page, { at: [-20, 20, -0.7], camYaw: -0.7 + Math.PI });
+  s = await step(page, 40);
+  expect(Math.abs(s.figure.look[0])).toBeLessThan(0.05);
+  await shot('10-look-away');
+  expect(errors).toEqual([]);
+});
