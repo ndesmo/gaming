@@ -18,6 +18,7 @@ async function boot(): Promise<void> {
       manual: test,
       storage: test ? null : window.localStorage,
       quality: params.get('quality') === 'low' ? 'low' : 'high',
+      rigFigure: params.get('rig') === '1',
     });
     try {
       // The system's reduced-motion setting is the default for shake and hit pauses until the player
@@ -33,6 +34,8 @@ async function boot(): Promise<void> {
       }
     } catch { /* ignore unreadable options */ }
     if (__TEST_HOOKS__) {
+      // With the rig on, tests see the player on it, never a frame of the stand-in.
+      if (test) await game.figureLoaded;
       const { installHooks } = await import('./dev/hooks');
       installHooks(game, migrate);
     }
