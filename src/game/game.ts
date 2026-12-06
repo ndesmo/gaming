@@ -14,7 +14,7 @@ import { Input, type InputFrame } from '../engine/input';
 import { TouchControls } from '../ui/touch';
 import { Loop, TICK } from '../engine/loop';
 import { Physics } from '../engine/physics';
-import { PlayerFigure } from '../render/player-figure';
+import { LOOK, PlayerFigure } from '../render/player-figure';
 import { poseFor } from '../render/rig-clips';
 import { makeBriar, makeChild, KEEPER_LOOK, KEEPER_SCALE, PLAYER_LOOK, type BriarRig, type ChildRig } from '../render/figures';
 import { PALETTE } from '../render/palette';
@@ -50,6 +50,9 @@ const LOCK_RANGE = 14;
 const INTERACT_RANGE = 2.3;
 const SEAL_TIME = 1.0;     // seconds the seal must stay covered by shadow before it opens
 const AUTOSAVE_EVERY = 30; // seconds of play
+/** The keeper's eyes above the ground, metres: the child figure's head centre (1.3) at KEEPER_SCALE. */
+const KEEPER_EYE = 1.3 * KEEPER_SCALE;
+const _look = new THREE.Vector3();
 
 export class Game {
   readonly loop: Loop;
@@ -657,6 +660,15 @@ export class Game {
     this.stage.renderer.render(this.stage.scene, this.stage.camera);
   }
 
+  /** Where the player's head turns: the locked-on briar, else the keeper when near (#148). */
+  private lookPoint(): THREE.Vector3 | null {
+    const t = this.lockTarget, h = (x: number, z: number) => this.world.terrain.heightAt(x, z);
+    if (t) return _look.set(t.x, h(t.x, t.z) + 0.9, t.z);
+    const k = this.keeper.def.at, p = this.player;
+    if (Math.hypot(k.x - p.x, k.z - p.z) > LOOK.range) return null;
+    return _look.set(k.x, h(k.x, k.z) + KEEPER_EYE, k.z);
+  }
+
   private poseRig(frameDt: number): void {
     const p = this.player, r = this.rig;
     r.root.position.copy(this.renderPos);
@@ -668,7 +680,7 @@ export class Game {
       // Travel direction relative to facing, for the strafe's hip turn.
       const travelYaw = p.speed > 0.2 ? Math.atan2(p.vx, p.vz) - p.yaw : 0;
       this.figure.update(poseFor(p.state, p.speed, { combo: p.combo, guarding: p.guarding, lockedOn: this.lockTarget !== null }),
-        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)));
+        p.speed, p.stateTime, frameDt, Math.atan2(Math.sin(travelYaw), Math.cos(travelYaw)), p.yaw, this.lookPoint());
       return;
     }
     const run = Math.min(1, p.speed / TUNING.runSpeed);
@@ -780,7 +792,7 @@ export class Game {
       tick: this.loop.ticks,
       mode: this.mode,
       player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
-      figure: { rig: this.figure.ready, missing: this.figure.missing, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), tip: this.figure.tipLocal().toArray().map(round),
+      figure: { rig: this.figure.ready, missing: this.figure.missing, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), lean: round(this.figure.lean), look: this.figure.look.map(round), tip: this.figure.tipLocal().toArray().map(round),
         tipClear: this.figure.ready ? round(this.figure.tipClearance(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight)) : 0,
         tipScreen: this.figure.ready ? this.figure.tipScreen(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight).map(round) : [0, 0] },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },
