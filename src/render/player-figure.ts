@@ -34,6 +34,12 @@
  *   turns and tips toward it within a neck's reach (LOOK), and lets go when the point is behind the
  *   shoulder. Off during swings, rolls and flinches, so the blows keep their own head.
  *
+ * - Hit reactions: each blow that reaches the player (Player.lastHit) jolts the chest, and a beat
+ *   later the head, in the direction it pushes, on top of whatever is playing: a hurt's flinch, the
+ *   guard, a swing. It snaps in fast and settles (JOLT); a blow from behind or the side tips the
+ *   body that way, where the flinch clip alone always rocks back. Strongest when it hurts, smaller
+ *   on a ward, a block, and least on a parry, so the four read apart.
+ *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
  */
@@ -97,6 +103,22 @@ export function leanStep(lean: number, want: number, dt: number): number {
  * is how near, metres, someone must be to be looked at.
  */
 export const LOOK = { yawMax: 1.0, pitchMax: 0.45, giveUp: 1.9, rate: 6, range: 7 } as const;
+/**
+ * Hit reactions: the tip of the chest at its peak, radians, by how the blow was taken; `peak` is
+ * when it peaks, seconds after the blow; the head follows `lag` seconds later and goes `head` as
+ * far again, relative to the chest (a whip, not a block of wood).
+ */
+export const JOLT = { hurt: 0.3, warded: 0.2, blocked: 0.14, parried: 0.08, peak: 0.07, lag: 0.04, head: 0.5 } as const;
+export type JoltKind = 'hurt' | 'warded' | 'blocked' | 'parried';
+
+/** The jolt's shape, `t` seconds after the blow: 0 before it, 1 at JOLT.peak, settled by about half a second. */
+export function joltCurve(t: number): number {
+  // Long after (or never: t is Infinity before the first blow), 0, not Infinity * 0.
+  if (!(t > 0) || t > 20 * JOLT.peak) return 0;
+  const u = t / JOLT.peak;
+  return u * Math.exp(1 - u);
+}
+
 const LEANING: ReadonlySet<RigPose> = new Set(['walk', 'run', 'sprint']);
 const LOOKING: ReadonlySet<RigPose> = new Set(['idle', 'walk', 'run', 'sprint', 'strafe', 'guard', 'talk']);
 
@@ -135,6 +157,12 @@ export class PlayerFigure {
   lean = 0;
   /** Current head turn toward the look point, radians: [yaw (toward +x), pitch (up)]. */
   readonly look: [number, number] = [0, 0];
+  /** The current hit reaction: the chest's tip now, radians, and the push it follows (world x z, unit). */
+  jolt = 0;
+  readonly joltDir: [number, number] = [0, 1];
+  private joltN = -1;
+  private joltT = Infinity;
+  private joltAmp = 0;
 
   constructor() {
     this.root.visible = false;
@@ -235,8 +263,14 @@ export class PlayerFigure {
    * the last tick, rad/s (Player.yawRate), for the lean; `lookAt` is a world point for the head to turn toward, or null.
    */
   update(requested: RigPose, speed: number, stateTime: number, dt: number, travelYaw = 0,
-    yawRate = 0, lookAt: THREE.Vector3 | null = null): void {
+    yawRate = 0, lookAt: THREE.Vector3 | null = null,
+    hit: { readonly n: number; readonly dx: number; readonly dz: number; readonly kind: JoltKind } | null = null): void {
     if (!this.mixer) return;
+    if (hit && hit.n !== this.joltN) {
+      // The first sight of the counter is not a blow (the figure loaded after it), only a later change.
+      if (this.joltN >= 0) { this.joltT = 0; this.joltAmp = JOLT[hit.kind]; this.joltDir[0] = hit.dx; this.joltDir[1] = hit.dz; }
+      this.joltN = hit.n;
+    } else if (dt > 0) this.joltT += dt;
     // A pose whose clip is missing falls back to the idle, with the idle's own timing.
     const pose = this.actions.has(requested) ? requested : 'idle';
     const next = this.actions.get(pose);
@@ -278,6 +312,24 @@ export class PlayerFigure {
     this.mixer.update(dt);
     this.applyLook(clipTime === null ? 0 : stateTime);
     this.aimHead(LOOKING.has(pose) ? lookAt : null, dt);
+    this.applyJolt();
+  }
+
+  /** Tip the chest, then the head, along the last blow's push (world), after everything else. */
+  private applyJolt(): void {
+    this.jolt = this.joltAmp * joltCurve(this.joltT);
+    const head = this.joltAmp * JOLT.head * joltCurve(this.joltT - JOLT.lag);
+    if (!(this.jolt >= 1e-3 || head >= 1e-3)) return;
+    // About the ground axis across the push (up x push), a positive turn carries the top along the push.
+    const axis = _v1.set(this.joltDir[1], 0, -this.joltDir[0]);
+    for (const [bone, angle] of [[this.spine, this.jolt], [this.head, head]] as const) {
+      if (!bone) continue;
+      const parent = bone.parent!;
+      parent.updateWorldMatrix(true, false);
+      const p = parent.getWorldQuaternion(_q1);
+      const tip = _q2.setFromAxisAngle(axis, angle);
+      bone.quaternion.premultiply(_q3.copy(p).invert().multiply(tip).multiply(p));
+    }
   }
 
   /** Turn the head toward `at` (world), within LOOK's reach, eased; null lets it go. */
