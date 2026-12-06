@@ -34,6 +34,8 @@ If none, take the oldest. A focus PR gets the same review as any other: priority
   changed. A failure is a BLOCKER.
 - **See it.** For any change a player could see or hear: `npm run capture` on this commit and on
   `origin/main` into separate folders, and look at the images yourself.
+- **Models** (files in `tools/blender/` or new `.glb` in `assets/`): follow `/model`, "For the
+  critic". Give the subagents the turntable and silhouette sheets as well as the game captures.
 - **Run `/critique`** with fresh subagents. Brief them with the issue's intent and acceptance
   criteria, the diff, the captures and the relevant design document, **never** the PR body's
   self-assessment or the author's reasoning.

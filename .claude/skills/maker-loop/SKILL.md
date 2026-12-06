@@ -65,7 +65,8 @@ Doing any of this is the whole pass. Go to step 4.
 - **narrative / npc / cinematic:** read `design/STORY_BIBLE.md` first; write less than you think.
   Each line must do a job (character, information or mood); cut generic fantasy phrasing.
 - **art / audio:** follow `design/ART_DIRECTION.md` or `AUDIO_DIRECTION.md`; palette colours
-  come from `src/render/palette.ts`; placeholder audio is labelled placeholder.
+  come from `src/render/palette.ts`; placeholder audio is labelled placeholder. Meshes, rigs and
+  animation: follow `/model` (scripted, windowless Blender through `python tools/blender.py`).
 
 ## 4. End the pass
 
