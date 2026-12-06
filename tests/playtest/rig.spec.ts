@@ -169,3 +169,68 @@ test('the player on the rig: the combo from the side', async ({ page }, info) =>
   }
   expect(errors).toEqual([]);
 });
+
+// #148: procedural layers. A hard turn at a run leans the body into the turn, about its feet, and
+// it straightens on the straight; near the keeper the head turns toward them and lets go farther off.
+// #177: both are checked on the rendered pose in world terms (the head bone's position over the
+// feet, and the face's direction), not only on the figure's own numbers.
+test('the player on the rig: leans into turns and looks at the keeper', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page, '&rig=1');
+  await begin(page);
+  await checkpoint(page, { flags: ['met-pell'], at: [-6, 15, 2.8], camYaw: 2.8 });
+  let s = await hold(page, ['KeyW'], 30);
+  expect(['run', 'sprint']).toContain(s.figure.pose);
+  expect(Math.abs(s.figure.lean)).toBeLessThan(0.02);
+  // The head's sideways offset from the feet, toward the facing's right (+x of the figure).
+  const side = (st: typeof s) => st.figure.head[0] * Math.cos(st.player.yaw) - st.figure.head[2] * Math.sin(st.player.yaw);
+  let base = 0;
+  for (let i = 0; i < 12; i++) { s = await step(page, 1); base += side(s) / 12; }
+  // An ordinary diagonal correction at a run: keep forward and add right on screen (an eighth turn).
+  await page.keyboard.down('KeyD');
+  let peak = 0, peakSide = 0, yaw0 = s.player.yaw, peakShot = false;
+  for (let i = 0; i < 16; i++) {
+    s = await step(page, 1);
+    if (Math.abs(s.figure.lean) > Math.abs(peak)) { peak = s.figure.lean; peakSide = side(s) - base; }
+    if (!peakShot && Math.abs(s.figure.lean) > 0.08) { peakShot = true; await shot('8-lean'); }
+  }
+  const swung = Math.atan2(Math.sin(s.player.yaw - yaw0), Math.cos(s.player.yaw - yaw0));
+  expect(Math.abs(swung)).toBeGreaterThan(0.5);
+  expect(Math.sign(peak)).toBe(Math.sign(swung));
+  expect(Math.abs(peak)).toBeGreaterThan(0.08);
+  expect(Math.abs(peak)).toBeLessThanOrEqual(0.2 + 1e-6);
+  // The rendered head sits over the inside of the turn.
+  expect(Math.sign(peakSide)).toBe(Math.sign(swung));
+  expect(Math.abs(peakSide)).toBeGreaterThan(0.05);
+  s = await step(page, 30);
+  for (const k of ['KeyW', 'KeyD']) await page.keyboard.up(k);
+  expect(Math.abs(s.figure.lean)).toBeLessThan(0.03);
+  console.log(`lean: peak ${peak} rad, head ${peakSide.toFixed(3)} m to the inside, over a ${swung} rad swing`);
+
+  // Six metres from the keeper, facing 0.7 rad to their left: the head turns right toward them.
+  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: 0 });
+  s = await step(page, 40);
+  expect(s.figure.pose).toBe('idle');
+  expect(s.figure.look[0]).toBeGreaterThan(0.45);
+  expect(s.figure.look[0]).toBeLessThanOrEqual(1.0 + 1e-6);
+  expect(s.figure.look[1]).toBeGreaterThan(0);   // the keeper is taller: the head tips up
+  // The rendered face points toward the keeper: its bearing from the head, against the face's.
+  const at = s.figure.lookAt!;
+  const hx = s.player.x + s.figure.head[0], hz = s.player.z + s.figure.head[2];
+  const bearing = Math.atan2(at[0] - hx, at[2] - hz), face = Math.atan2(s.figure.head[3], s.figure.head[4]);
+  const off = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  console.log(`look at the keeper: yaw ${s.figure.look[0]}, pitch ${s.figure.look[1]}; face ${off(face, bearing).toFixed(3)} rad off the keeper, body ${off(s.player.yaw, bearing).toFixed(3)}`);
+  expect(off(s.player.yaw, bearing)).toBeGreaterThan(0.5);
+  expect(off(face, bearing)).toBeLessThan(0.3);
+  await shot('9-look-keeper');
+  // From the keeper's side and ahead of the face, so one frame shows the face turned and whom it is turned to.
+  await checkpoint(page, { at: [-20, 25, -0.7], camYaw: bearing + 1.3 });
+  s = await step(page, 40);
+  await shot('9b-look-keeper-front');
+  // Out of range, the head comes back to centre.
+  await checkpoint(page, { at: [-20, 20, -0.7], camYaw: -0.7 + Math.PI });
+  s = await step(page, 40);
+  expect(Math.abs(s.figure.look[0])).toBeLessThan(0.05);
+  await shot('10-look-away');
+  expect(errors).toEqual([]);
+});
