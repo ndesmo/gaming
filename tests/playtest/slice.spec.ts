@@ -5,6 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { BRIAR } from '../../src/game/briar';
+import { TUNING } from '../../src/game/player';
 import { begin, checkpoint, events, face, fight, hold, keysToward, open, readDialogue, route, state, step, tap, walkTo } from './harness';
 
 const TICK_HZ = 60;
@@ -100,15 +101,19 @@ test('a guard raised just before the hit parries and staggers the briar', async 
   expect(held?.data.ids).toEqual([lunge!.data.id]);
 });
 
-// Six taps a second (5 ticks down, 5 up), and a slower cadence just under the 0.3 s re-arm (15 down, 10 up).
-for (const [down, up] of [[5, 5], [15, 10]] as const) {
-  test(`mashing guard (${down} ticks down, ${up} up) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
+// Six taps a second (5 ticks released, 5 held), and a slower cadence just under the 0.3 s re-arm
+// (15 released, 10 held).
+for (const [rest, hold] of [[5, 5], [15, 10]] as const) {
+  test(`mashing guard (${rest} ticks released, ${hold} held) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
     await open(page);
     await begin(page);
     await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
     await face(page, 3, 10);
     // Tap guard until at least two blows have been blocked.
-    const taken = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)).map((e) => e.type));
+    const hits = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)));
+    const taken = () => hits().then((ev) => ev.map((e) => e.type));
+    // Ticks of the presses landed just before a lunge, to show some blocks fell inside the parry window.
+    const pressed: number[] = [];
     // Spend the fresh (rested) raise at once, before the briar is in reach, so every later raise is a tap.
     await page.keyboard.down('ShiftLeft');
     await step(page, 1);
@@ -119,8 +124,8 @@ for (const [down, up] of [[5, 5], [15, 10]] as const) {
       if (tele.length > seen) {
         // A briar is winding up. Keep tapping, but land one tap's press just as its lunge starts, the
         // moment that parried before #75: lower the guard and turn to the briar, tap again if the
-        // release would otherwise run past `down` ticks, then press and hold through the lunge.
-        // Every release lasts at most `down` ticks (under the 0.3 s rest), so the blow must be
+        // release would otherwise run past `rest` ticks, then press and hold through the lunge.
+        // Every release lasts at most `rest` ticks (under the 0.3 s rest), so the blow must be
         // blocked, not parried.
         seen = tele.length;
         const t = tele[tele.length - 1];
@@ -136,25 +141,31 @@ for (const [down, up] of [[5, 5], [15, 10]] as const) {
           if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.5) break;
           await face(page, b.x, b.z);
         }
-        if (pressAt - down > released) {
+        if (pressAt - rest > released) {
           await page.keyboard.down('ShiftLeft');
-          await step(page, Math.max(1, pressAt - down - (await state(page)).tick));
+          await step(page, Math.max(1, pressAt - rest - (await state(page)).tick));
           await page.keyboard.up('ShiftLeft');
         }
         await step(page, Math.max(1, pressAt - (await state(page)).tick));
+        pressed.push((await state(page)).tick);
         await page.keyboard.down('ShiftLeft');
         await step(page, Math.round(BRIAR.lunge * 60) + 2);
       } else {
         await page.keyboard.up('ShiftLeft');
-        await step(page, down);
+        await step(page, rest);
       }
       await page.keyboard.down('ShiftLeft');
-      await step(page, up);
+      await step(page, hold);
       got = await taken();
     }
     await page.keyboard.up('ShiftLeft');
     expect(got.filter((t) => t === 'block').length, `events: ${got.join(',')}`).toBeGreaterThanOrEqual(2);
     expect(got).not.toContain('parry');
+    // The case #75 is about: a blow blocked within the parry window of its press, which used to parry.
+    const inWindow = (await hits()).filter((e) => e.type === 'block')
+      .map((e) => e.tick - Math.max(...pressed.filter((t) => t <= e.tick)))
+      .filter((d) => d <= TUNING.parryWindow * 60);
+    expect(inWindow.length, `presses ${pressed.join(',')}`).toBeGreaterThanOrEqual(1);
   });
 }
 

@@ -35,7 +35,9 @@ export const TUNING = {
    * A press sooner than this is a plain block, so tapping guard cannot keep a window open; a parry
    * that lands re-arms at once, so a second briar's lunge can be read and parried in turn. Only a
    * press arms a window: a guard that comes back up on its own (the key held through a dodge, swing
-   * or hurt, then back to moving) only blocks, so holding guard and tapping dodge cannot parry. Both guard
+   * or hurt, then back to moving) only blocks, so holding guard and tapping dodge cannot parry. A plain
+   * block does not re-arm on purpose: only a read telegraph is rewarded, and the attack token keeps
+   * two lunges from following within 0.3 s in nearly all cases. Both guard
    * timers run through hitstop on purpose: a frozen tick counts as rest toward this, and as held
    * time against the parry window, as it does for the rest of the guard. */
   parryRearm: 0.3,

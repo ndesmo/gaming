@@ -25,10 +25,12 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
 - **Lock-on** to the nearest enemy in view; the camera frames both; strafing replaces turning.
 - **Sword**: a three-hit combo with input buffering (0.2 s).
 - **Dodge**: 0.42 s, invulnerable from 0.03 to 0.32 s.
-- **Guard** in an arc in front; **parry** when a hit lands within 0.18 s of the raise, which
-  staggers the attacker for a long punish. Only a press of the guard key made after it has rested
-  released 0.3 s can parry (a landed parry re-arms at once). Tapping guard, or holding it through
-  a dodge, swing or hurt, blocks but never parries.
+- **Guard** in an arc in front; **parry** when a hit lands within 0.18 s of the guard coming up
+  from a press, which staggers the attacker for a long punish. A press only parries if the key
+  rested released for 0.3 s before it; a re-press within 0.3 s of releasing guard only blocks. A
+  landed parry re-arms at once; a plain block does not. A guard held through a dodge, swing or
+  hurt comes back up blocking only, while a rested press made during one opens its window when
+  the guard comes up.
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.
