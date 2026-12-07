@@ -28,9 +28,11 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
 - **Guard** in an arc in front; **parry** when a hit lands within 0.18 s of the guard coming up
   from a press, which staggers the attacker for a long punish. A press only parries if the key
   rested released for 0.3 s before it; a re-press within 0.3 s of releasing guard only blocks. A
-  landed parry re-arms at once; a plain block does not. A guard held through a dodge, swing or
+  landed parry re-arms the next press, with no rest needed; a plain block does not. A guard held through a dodge, swing or
   hurt comes back up blocking only, while a rested press made during one (even on the same tick
-  it starts) opens its window when the guard comes up. A pause or a conversation counts as rest.
+  it starts) opens its window when the guard comes up; one press opens one window, even if a
+  blow lands on that same tick. A pause, a conversation or a cutscene counts as rest, even with
+  the key held through it: the next press may parry.
   A block from a locked-out press sounds duller than a late press's block, so the player can tell
   "too soon after letting go" from "too late". Intended trade-off: the best blind mash (rest 0.3
   s, hold 10 ticks) parries about 36% of blows and takes the rest, worse than reading the

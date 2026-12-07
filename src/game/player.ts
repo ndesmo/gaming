@@ -304,7 +304,12 @@ export class Player {
     const off = Math.abs(Math.atan2(Math.sin(toward - this.yaw), Math.cos(toward - this.yaw)));
     if (this.guarding && off < TUNING.guardArc) {
       const parry = this.parryArmed && this.guardHeldFor <= TUNING.parryWindow;
-      if (parry) this.parriedThisRaise = true;
+      if (parry) {
+        this.parriedThisRaise = true;
+        // A same-tick guard under a starting dodge or swing parried with the press it put back;
+        // that press is spent now, so the guard coming up after the move only blocks.
+        if (this.state !== 'move') { this.pressArmed = false; this.pressLockedOut = false; }
+      }
       took(parry ? 'parried' : 'blocked');
       this.events.blocked(parry, !parry && this.raiseLockedOut && this.guardHeldFor <= TUNING.parryWindow);
       const away = Math.hypot(this.x - fx, this.z - fz) || 1;

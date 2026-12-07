@@ -277,7 +277,7 @@ export class Game {
       case 'cutscene':
         if (input.pressed.skip || input.pressed.pause || input.tap) this.cutscene?.skip();
         this.cutscene?.tick(dt);
-        if (this.cutscene?.done) { this.cutscene = null; this.cam.scripted = false; this.mode = this.flags.has('slice-complete') ? 'ended' : 'play'; }
+        if (this.cutscene?.done) { this.cutscene = null; this.cam.scripted = false; this.player.rearmGuard(); this.mode = this.flags.has('slice-complete') ? 'ended' : 'play'; }
         return;
       case 'play':
         this.tickPlay(dt, input);
@@ -477,7 +477,7 @@ export class Game {
 
   private tickDialogue(dt: number, input: InputFrame): void {
     const c = this.conversation;
-    if (!c) { this.mode = 'play'; return; }
+    if (!c) { this.mode = 'play'; this.player.rearmGuard(); return; }
     const before = Math.floor(c.revealed);
     c.tick(dt);
     if (Math.floor(c.revealed) !== before && Math.floor(c.revealed) % 3 === 0) this.cue('blip');

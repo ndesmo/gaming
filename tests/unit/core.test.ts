@@ -317,6 +317,17 @@ describe('hitstop', () => {
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
       expect(seen).toEqual([true, false]);
     });
+    it('one press cannot parry twice: a same-tick guard that parries under a starting dodge spends the press', () => {
+      const p = fresh();
+      run(p, false, 30);
+      p.update(1 / 60, frame(true, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      // Briars update before the player: a lunge can land while the same-tick guard is still up.
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(true), 0, false);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+    });
     it('a guard pressed on the same tick as a dodge keeps its window for when it comes back up', () => {
       const p = fresh();
       run(p, false, 30);
