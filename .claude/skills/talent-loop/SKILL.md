@@ -49,12 +49,17 @@ Then the cases already decided:
 - Approved issues nobody has taken: `gh issue list --label approved --state open --json
   number,title,labels,createdAt,comments`. Note the discipline labels (art, audio, narrative, ...)
   of those left unclaimed for more than 48 hours.
-- **What is coming.** The `focus` issue, its open sub-issues, and the five oldest approved
-  issues outside it. For each, list the capabilities its acceptance criteria need: software
+- **What is coming.** The `focus` issue (`gh issue list --label focus`), its open sub-issues
+  (open issues whose body says `Part of #<focus>`), and the five oldest approved, unclaimed
+  issues outside it (no claim comment, no open PR). For each, list the capabilities its acceptance criteria need: software
   (a 3D tool, an audio editor), file formats and pipelines (glTF, rigging, sprite sheets),
   crafts (modelling, animation, writing dialogue, composing), and assets only a person can
   give. Check each against the skills (`grep -rli <word> .claude/skills`), `tools/`, and the
-  machine (`where <tool>` / `<tool> --version`). Note which ones nothing provides. When the
+  machine: the studio's own finder where one exists (`python tools/blender.py --where`,
+  `python tools/concept.py --check`), else `where.exe <tool>` or `Get-Command <tool>` (in
+  PowerShell plain `where` is `Where-Object` and checks nothing). "Not on PATH" is not proof of
+  absence: a capability is absent only when no skill, no `tools/` finder and no installed program
+  provides it. Note which ones nothing provides. When the
   focus has changed since your last pass (the digest's latest talent summary names it), do
   this before anything else.
 - The latest reports in `playtests/`, the "Known weaknesses" in `LEDGER.md`, and the maker's
@@ -124,5 +129,7 @@ merge `staffing/`, so only the owner can.
 ## Ending
 
 Final message: what you read, the gap you examined (or "no gap met the bar"), and the PR or issue
-you opened or updated, with its link. Every final message, even a quiet pass, carries the line
-`Capabilities for focus #<n>: <all present | missing: ...>`. End with `NEXT: 300`.
+you opened or updated, with its link. The **first line** of every final message, even a quiet
+pass, is `Capabilities for focus #<n>: <all present | missing: ...>` (or `Capabilities for
+focus: none set`); first, because the digest keeps only the start of a summary. End with
+`NEXT: 300`.
