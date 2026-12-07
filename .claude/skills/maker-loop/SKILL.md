@@ -20,9 +20,16 @@ starting from GitHub's copy (`git checkout -B <b> origin/<b>`):
   again): merge `origin/main`, keep both sides' intent, check `git diff origin/main`.
 - **Failing CI**: read `gh run view <id> --log-failed`, fix the cause in your files; never weaken a
   check. If main fails too, file one `follow-up` issue instead.
-- **Critic findings** newer than your last push: fix each one, or rebut it with a reason. A
-  creative finding ("this encounter is dull") is answered by changing the work and showing new
-  evidence, not by arguing. Reply one line per finding.
+- **Critic findings** newer than your last push, when the latest verdict has **blocking**
+  findings: fix each one, or rebut it with a reason. A creative finding ("this encounter is
+  dull") is answered by changing the work and showing new evidence, not by arguing. Reply one
+  line per finding.
+- **A clean verdict** ("No blocking findings") on your head commit: **push nothing more.** A new
+  commit resets the review, and the merge bot merges only a head the critic passed: pushing FIX
+  and MINOR answers keeps a finished PR looping (#197 took five rounds). The bot files the
+  verdict's FIX findings as a follow-up issue when it merges, and you take that like any other
+  unit. Only if the PR touches paths the bot cannot merge (`.claude/`, `tools/`, `assets/`, ...)
+  and waits for the owner may you answer FIX findings in it.
 Doing any of this is the whole pass. Go to step 4.
 
 ## 2. Choose one unit
