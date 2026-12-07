@@ -49,6 +49,14 @@ Then the cases already decided:
 - Approved issues nobody has taken: `gh issue list --label approved --state open --json
   number,title,labels,createdAt,comments`. Note the discipline labels (art, audio, narrative, ...)
   of those left unclaimed for more than 48 hours.
+- **What is coming.** The `focus` issue, its open sub-issues, and the five oldest approved
+  issues outside it. For each, list the capabilities its acceptance criteria need: software
+  (a 3D tool, an audio editor), file formats and pipelines (glTF, rigging, sprite sheets),
+  crafts (modelling, animation, writing dialogue, composing), and assets only a person can
+  give. Check each against the skills (`grep -rli <word> .claude/skills`), `tools/`, and the
+  machine (`where <tool>` / `<tool> --version`). Note which ones nothing provides. When the
+  focus has changed since your last pass (the digest's latest talent summary names it), do
+  this before anything else.
 - The latest reports in `playtests/`, the "Known weaknesses" in `LEDGER.md`, and the maker's
   boredom in `python tools/agents.py status` if it runs here, else the digest.
 - What the team is told to do: `staffing/TEAM.md` (responsibilities and handoffs), the skills in
@@ -68,6 +76,13 @@ Three kinds of case, each with its own document:
   change, because the same failure keeps coming back (the critic keeps blocking the maker for
   the same reason; a playtest finding recurs; a role idles or runs out of budget daily).
 - **Termination case** (retire or merge): a role whose spend clearly outweighs what it yields.
+
+A gap can be of four sorts: work no role does, a recurring failure, a role's spend, or a
+**capability gap** (usually a role change, sometimes a hire): upcoming work needs a tool or
+craft that no skill, tool or installed program provides. Its two sources are the issue's own
+acceptance criteria and a verified check that the capability is absent. It does not need a
+failure first. If the fix needs the owner (installing software, an account, an asset), the
+case's "How it would be built" names the exact owner action, and the case is the request.
 
 Signals for a **re-pace** (a role's budget and hours, its pay and shift):
 - a role is `budget-paused` while its work queues: for the critic, PRs whose head has no verdict
@@ -109,4 +124,5 @@ merge `staffing/`, so only the owner can.
 ## Ending
 
 Final message: what you read, the gap you examined (or "no gap met the bar"), and the PR or issue
-you opened or updated, with its link. End with `NEXT: 300`.
+you opened or updated, with its link. Every final message, even a quiet pass, carries the line
+`Capabilities for focus #<n>: <all present | missing: ...>`. End with `NEXT: 300`.
