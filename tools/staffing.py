@@ -2,7 +2,7 @@
 """Staffing cases (staffing/README.md) and how well the talent role is doing. Standard library only.
 
   python tools/staffing.py check          # every case file has the required header and sections
-  python tools/staffing.py scorecard      # cases by kind and outcome, overdue reviews, PR record
+  python tools/staffing.py scorecard      # cases by kind and outcome, reviews due, PR record
 
 A case's header line carries `**Review by:** <YYYY-MM-DD>` and `**Outcome:** pending | worked |
 did-not-work | inconclusive`. Talent proposes; whether a case was right is settled at its review
@@ -93,7 +93,7 @@ def scorecard(cases: list[dict], today: dt.date) -> dict:
             by_kind[c["kind"]] += 1
         if c["outcome"] in by_outcome:
             by_outcome[c["outcome"]] += 1
-        if c["outcome"] == "pending" and c["review_by"] and c["review_by"] < today:
+        if c["outcome"] == "pending" and c["review_by"] and c["review_by"] <= today:
             overdue.append(c["name"])
     settled = by_outcome["worked"] + by_outcome["did-not-work"]
     return {"cases": len(cases), "by_kind": by_kind, "by_outcome": by_outcome,
@@ -121,7 +121,7 @@ def cmd_scorecard(args) -> int:
     print("outcomes: " + ", ".join(f"{k} {v}" for k, v in s["by_outcome"].items()))
     hr = s["hit_rate"]
     print(f"hit rate (worked / settled): {'-' if hr is None else f'{hr:.0%}'}")
-    print("overdue reviews: " + (", ".join(s["overdue_reviews"]) or "none"))
+    print("due for review: " + (", ".join(s["overdue_reviews"]) or "none"))
     r = subprocess.run(["gh", "pr", "list", "--state", "all", "--limit", "200", "--search",
                         "head:staff/", "--json", "headRefName,state,comments"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=REPO)

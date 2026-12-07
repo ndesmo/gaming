@@ -1,6 +1,6 @@
 # Role change: playtester
 
-**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-06 · **Review by:** 2026-12-09 · **Outcome:** pending
+**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-06 · **Review by:** 2026-12-06 · **Outcome:** pending
 
 ## Gap
 
@@ -89,8 +89,8 @@ This PR:
 
 ## How we'll know it worked
 
-By the review date, judged on at least three reports written under the change (fewer: the date
-moves, `staffing/README.md` "Judge fast"):
+As soon as three reports have been written under the change (`staffing/README.md`, "Judge at
+once"):
 - Every playtest report merged or opened after this case merges has a `## Mischief` section with
   a goal, inputs and a result. [verified: the reports]
 - No playtest PR is opened on a build with no game change. [verified: `git diff` against each
