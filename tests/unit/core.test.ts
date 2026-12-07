@@ -419,9 +419,11 @@ describe('hitstop', () => {
       // the lunge before was blocked (guard pressed long before it, held through) or landed (guard
       // down), not parried, so the read press needs a real rest. Each chain of six alternates that
       // lunge with a read one. Gaps run from one telegraph (another briar may wind up the moment
-      // the blocker's token frees) to recover + telegraph (the same briar again); after a landed
-      // hit they start past the invulnerability, inside which a blow is ignored. The reader lets
-      // go at each blow and presses `lead` ticks before the next, at every lead inside the window.
+      // the blocker's token frees) to recover + telegraph, an upper bound past which a longer gap
+      // only adds rest (the same briar's real cycle, with its approach, is longer still); after a
+      // landed hit they start past the invulnerability, inside which a blow is ignored. The reader
+      // lets go at each blow and presses `lead` ticks before the next, at every lead inside the
+      // window. Every blow comes from straight ahead, so this says nothing about the guard arc.
       const maxGap = Math.ceil((BRIAR.recover + BRIAR.telegraph) * 60);
       const maxLead = Math.floor(TUNING.parryWindow * 60);
       const early = maxLead + 5; // pressed this long before the blow: past the window, so it blocks

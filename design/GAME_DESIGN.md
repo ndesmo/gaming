@@ -36,8 +36,10 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
   - A pause is not rest.
   - Mashing blind parries fewer blows than reading the telegraph: the best blind cadence parries
     about a third of blows (unit test "the best blind mash… parries under 40%"); a read telegraph
-    parries every one, even straight after a block or a hit (unit test "reading the telegraph
-    parries the lunge after a block or a hit").
+    parries every one you face, even straight after a block or a hit, if the guard is let go when
+    that blow lands (unit test "reading the telegraph parries the lunge after a block or a hit").
+    Not yet true: a guard held through a block and let go only when the next wind-up starts, against
+    a second briar that winds up the moment the token frees, leaves about 0.07 s to let go (#215).
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.
