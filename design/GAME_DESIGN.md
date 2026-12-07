@@ -33,10 +33,11 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
   hurt comes back up blocking only, while a rested press made during one (even on the same tick
   it starts) opens its window when the guard comes up; one press opens one window, even if a
   blow lands on that same tick. A pause, a conversation or a cutscene is not rest: the rest clock
-  stops while the world does, so pausing between taps does not undo a lockout.
+  stops while the world does, so pausing between taps does not undo a lockout, and a release
+  made during a pause counts from the resume.
   A block from a locked-out press sounds duller than a late press's block, so the player can tell
-  "too soon after letting go" from "too late". Intended trade-off: the blind mash with the best parry
-  rate (rest 0.3 s, hold 10 ticks) parries about 36% of blows and takes the rest; a longer hold
+  "too soon after letting go" from "too late". Intended trade-off: the best blind mash we measured
+  (rest 0.3 s, hold 10 ticks) parries about 36% of blows and takes the rest; a longer hold
   parries less and blocks more. Either is worse than reading the telegraph or simply holding guard
   (a unit test checks every cadence of rest 1–30 and hold 1–20 ticks stays under 40%). A blocked briar keeps the attack token through its
   recovery, so the next lunge lands at least 1.4 s later: letting go after a block and pressing
