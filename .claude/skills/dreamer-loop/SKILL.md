@@ -30,7 +30,8 @@ temples, mana).
 Pick the strongest by: would a player remember it, does it serve the game's question, can we build
 it. Probe it for most of the pass: write it out concretely (what the player sees, does, feels,
 minute by minute), and, when a prototype would settle a doubt, build one in
-`experiments/<id>/` (isolated: it imports from `src/` but nothing in `src/` imports it).
+`experiments/<id>/` (isolated: it imports from `src/` but nothing in `src/` imports it). To
+picture a place or a mood, make at most one image set per dream with `/concept` (local only).
 
 ## 4. Record
 

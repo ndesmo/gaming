@@ -36,6 +36,8 @@ If none, take the oldest. A focus PR gets the same review as any other: priority
   `origin/main` into separate folders, and look at the images yourself.
 - **Models** (files in `tools/blender/` or new `.glb` in `assets/`): follow `/model`, "For the
   critic". Give the subagents the turntable and silhouette sheets as well as the game captures.
+- **Concept prompts** (files in `tools/concept/prompts/`, or a PR naming one): follow
+  `/concept`, "For the critic". A committed concept image is a BLOCKER.
 - **Playtest reports** (`playtests/`): a report with no `## Mischief` section, or one whose
   section does not name a goal, its inputs and what happened, is a BLOCKER (`/playtester-loop`
   §1.3); one reading `blocked by <what>` is not, if the cause is real. So is a description of a
