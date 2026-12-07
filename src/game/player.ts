@@ -10,8 +10,7 @@
 import type { InputFrame } from '../engine/input';
 
 export type PlayerState = 'move' | 'attack' | 'dodge' | 'hurt' | 'down';
-/** How a blow that reached the player was taken. */
-/** `jarred`: blocked by a press that came too soon after letting go (inside the parry window but
+/** How a blow that reached the player was taken. `jarred`: blocked by a press that came too soon after letting go (inside the parry window but
  * locked out), so the rig shows it apart from a late block, not only the sound. */
 export type HitKind = 'hurt' | 'blocked' | 'jarred' | 'parried' | 'warded';
 

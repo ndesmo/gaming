@@ -314,7 +314,7 @@ test('the player on the rig: the feet meet the ground on a slope', async ({ page
 // #148: additive hit reactions. A blow that reaches the player jolts the chest and head the way it
 // pushes, on top of whatever is playing. Checked on the rendered pose: the head's offset from the
 // feet, along the push, before the blow and at the jolt's peak. A briar's real lunge does the hitting.
-async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: string) => Promise<unknown>) {
+async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'counter' | 'side', shot: (n: string) => Promise<unknown>) {
   await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
   let tele = null;
   for (let i = 0; i < 120 && !tele; i++) {
@@ -327,7 +327,7 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
   if (how === 'guard') {
     await face(page, b.x, b.z);
     await page.keyboard.down('ShiftLeft');   // raised well before the lunge lands: a block, not a parry
-  } else if (how === 'jarred') {
+  } else if (how === 'jarred' || how === 'counter') {
     // Too soon (#75): hold the guard, let go 5 ticks (under the 0.3 s rest) and press again one
     // tick after the lunge starts, so the blow lands inside the parry window of a locked-out press.
     await face(page, b.x, b.z);
@@ -345,7 +345,7 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
     await face(page, s.player.x + dz, s.player.z - dx);
   }
   s = await state(page);
-  let before = s, base = 0, peak = -Infinity, at = -1, knock = 0, tipMove = 0, rise = -Infinity, tip0: number[] = [], tipFar: number[] = [];
+  let before = s, base = 0, peak = -Infinity, at = -1, knock = 0, knockInSwing = 0, swung = false, tipMove = 0, rise = -Infinity, tip0: number[] = [], tipFar: number[] = [];
   const along = (st: any) => st.figure.head[0] * st.figure.joltDir[0] + st.figure.head[2] * st.figure.joltDir[1];
   for (let i = 0; i < 180; i++) {
     s = await step(page, 1);
@@ -358,11 +358,15 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
       // How far the tip is thrown up out of the guard's line (player frame, +y up).
       rise = Math.max(rise, s.figure.tip[1] - tip0[1]);
       if (i - at === 4) await shot(`9-hit-${how}`);
+      // Counter at once: let go of the guard and swing two ticks after the blow, at the knock's rise.
+      if (how === 'counter' && i - at === 2) { await page.keyboard.up('ShiftLeft'); await page.keyboard.press('KeyJ'); }
+      // From 6 ticks into the swing (0.1 s), the swing's own pose must show, not the guard's tell.
+      if (how === 'counter' && s.player.state === 'attack') { swung = true; if (i - at >= 8) knockInSwing = Math.max(knockInSwing, s.figure.knock); }
       if (i - at > 30) break;
     }
     before = s;
   }
-  if (how !== 'side') await page.keyboard.up('ShiftLeft');
+  if (how === 'guard' || how === 'jarred') await page.keyboard.up('ShiftLeft');
   expect(at, `no blow reached the player: ${JSON.stringify((await events(page)).map((e) => [e.tick, e.type]))}, jolt ${s.figure.jolt}, hp ${s.player.health}`).toBeGreaterThanOrEqual(0);
   // Settled again half a second after.
   expect(s.figure.jolt).toBeLessThan(0.02);
@@ -370,7 +374,7 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
   console.log(`tip before the blow (${how}): ${JSON.stringify(tip0)}, furthest ${JSON.stringify(tipFar)}, rose at most ${rise.toFixed(3)} m`);
   console.log(`after the blow (${how}): ${JSON.stringify(s.figure)}`);
   console.log(`blow events: ${JSON.stringify((await events(page)).filter((e) => ['block', 'parry', 'player-hurt'].includes(e.type)).map((e) => [e.tick, e.type, e.data?.early]))}`);
-  return { base, peak, knock, tipMove, rise, hitKind: s.player.hitKind as string, kinds: (await events(page)).map((e) => e.type).filter((t) => ['block', 'parry', 'player-hurt', 'ward-broke'].includes(t)) };
+  return { base, peak, knock, knockInSwing, swung, tipMove, rise, hitKind: s.player.hitKind as string, kinds: (await events(page)).map((e) => e.type).filter((t) => ['block', 'parry', 'player-hurt', 'ward-broke'].includes(t)) };
 }
 
 test('the player on the rig: a blow from the side jolts the body the way it pushes', async ({ page }, info) => {
@@ -379,6 +383,7 @@ test('the player on the rig: a blow from the side jolts the body the way it push
   await begin(page);
   const side = await takeBlow(page, 'side', shot);
   expect(side.kinds).toContain('player-hurt');
+  expect(side.knock).toBe(0);   // only a jarred block knocks the sword arm
   console.log(`hit from the side (hurt): head ${side.base.toFixed(3)} -> ${side.peak.toFixed(3)} m along the push`);
   // The flinch clip alone rocks the head back, not sideways: the jolt carries it along the push.
   expect(side.peak - side.base).toBeGreaterThan(0.08);
@@ -404,7 +409,7 @@ test('the player on the rig: a blocked blow jolts the guard less', async ({ page
 });
 
 // #197 review: a too-soon press must be seen, not only heard. A jarred block tips the body like a
-// block but knocks the sword arm out of line, throwing the blade up over the shoulder; compare 9-hit-jarred.png
+// block but knocks the sword arm out of line, throwing the blade up and out beside the shoulder; compare 9-hit-jarred.png
 // with 9-hit-guard.png from the test above (both 4 ticks after the blow).
 test('the player on the rig: a too-soon block knocks the sword out of line', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
@@ -419,8 +424,22 @@ test('the player on the rig: a too-soon block knocks the sword out of line', asy
   expect(jarred.knock).toBeGreaterThan(0.6);
   expect(jarred.peak - jarred.base).toBeLessThan(0.12);   // the body no more than a block's
   expect(jarred.tipMove).toBeGreaterThan(0.2);
-  // Thrown up over the shoulder, a shape a plain block never makes (#197 review of ea06974: it
+  // Thrown up and out beside the shoulder, a shape a plain block never makes (#197 review of ea06974: it
   // used to tuck in toward the body, which barely read).
   expect(jarred.rise).toBeGreaterThan(0.3);
+  expect(errors).toEqual([]);
+});
+
+// #197 review of c369b82: the knock is a tell of the guard. A counter swung straight after a jarred
+// block must draw the swing's own arc, not one thrown out of line by the knock.
+test('the player on the rig: a counter after a too-soon block is not thrown out of line', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page, '&rig=1');
+  await begin(page);
+  const c = await takeBlow(page, 'counter', shot);
+  expect(c.hitKind).toBe('jarred');
+  expect(c.swung).toBe(true);
+  console.log(`counter: knock peaked ${c.knock.toFixed(3)} rad, at most ${c.knockInSwing.toFixed(3)} rad from 6 ticks into the swing`);
+  expect(c.knockInSwing).toBeLessThan(0.05);
   expect(errors).toEqual([]);
 });

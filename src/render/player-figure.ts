@@ -43,8 +43,9 @@
  *   ward, a block, and least on a parry. A jarred block (a press too soon after letting go, the
  *   visible half of the duller `block-early` sound) tips the body only as much as a block: the
  *   mistake is in the guard, not the footing, so it differs in shape, not size. The sword arm is
- *   knocked out of line about the figure's forward axis (JOLT.knock), throwing the blade up over the
- *   shoulder whichever way the blow pushed: a silhouette a plain block never makes.
+ *   knocked out of line about the figure's forward axis (JOLT.knock), throwing the blade up and out
+ *   beside the shoulder whichever way the blow pushed: a silhouette a plain block never makes. Only
+ *   while the guard holds: leave it (a counter swing, a dodge) and the knock fades out at once (KNOCK_FADE).
  *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
@@ -162,10 +163,12 @@ export function twoBoneIK(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, 
 export const JOLT = { hurt: 0.3, warded: 0.2, jarred: 0.14, blocked: 0.14, parried: 0.08, peak: 0.07, lag: 0.04, head: 0.5, knock: 0.7 } as const;
 export type JoltKind = 'hurt' | 'warded' | 'jarred' | 'blocked' | 'parried';
 
-/** The jolt's shape, `t` seconds after the blow: 0 before it, 1 at JOLT.peak, settled by about half a second. */
 /** Which way about the figure's forward axis throws the sword arm up (measured in rig.spec.ts). */
 const KNOCK_SIGN = -1;
+/** Once the pose leaves the guard, the knock fades with this time constant, seconds: it is a tell of the guard, not part of a counter swing. */
+const KNOCK_FADE = 0.04;
 
+/** The jolt's shape, `t` seconds after the blow: 0 before it, 1 at JOLT.peak, settled by about half a second. */
 export function joltCurve(t: number): number {
   // Long after (or never: t is Infinity before the first blow), 0, not Infinity * 0.
   if (!(t > 0) || t > 20 * JOLT.peak) return 0;
@@ -363,6 +366,7 @@ export class PlayerFigure {
       this.current = next;
       this.pose = pose;
     }
+    if (pose !== 'guard' && dt > 0) this.knockAmp *= Math.exp(-dt / KNOCK_FADE);
     // Strafing: turn the legs toward the travel direction; moving away from the target, toward
     // the opposite direction, with the jog played backwards.
     let legTarget = 0, dir = 1;
@@ -496,7 +500,7 @@ export class PlayerFigure {
     // About the ground axis across the push (up x push), a positive turn carries the top along the push.
     const axis = _v1.set(this.joltDir[1], 0, -this.joltDir[0]);
     // The sword arm is knocked about the figure's own forward axis instead (KNOCK_SIGN), which
-    // throws the blade up over the shoulder whichever way the blow pushed.
+    // throws the blade up and out beside the shoulder whichever way the blow pushed.
     const fwd = _v3.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q4));
     for (const [i, bone, angle] of [[0, this.spine, this.jolt], [1, this.head, head], [2, this.swordArm, this.knock]] as const) {
       if (!bone) continue;
