@@ -1,7 +1,7 @@
 // The shared rig (#146) is served by the built game at the URL the clip table names, with its
 // binary buffer beside it; this guards the path and the deploy.
-import { expect, test } from '@playwright/test';
-import { begin, checkpoint, hold, open, state, step, tap } from './harness';
+import { expect, test, type Page } from '@playwright/test';
+import { begin, checkpoint, events, face, hold, open, state, step, tap } from './harness';
 import { RIG_CLIPS, RIG_URL, oneShotLeadIn, oneShotTime } from '../../src/render/rig-clips';
 import { TUNING } from '../../src/game/player';
 
@@ -277,5 +277,73 @@ test('the player on the rig: the feet meet the ground on a slope', async ({ page
   console.log(`after a walk across the slope: ankles ${hl}, ${hr} m over their ground`);
   expect(Math.abs(hl - hr)).toBeLessThan(0.025);
   await shot('12-slope-after-walk');
+  expect(errors).toEqual([]);
+});
+
+// #148: additive hit reactions. A blow that reaches the player jolts the chest and head the way it
+// pushes, on top of whatever is playing. Checked on the rendered pose: the head's offset from the
+// feet, along the push, before the blow and at the jolt's peak. A briar's real lunge does the hitting.
+async function takeBlow(page: Page, how: 'guard' | 'side', shot: (n: string) => Promise<unknown>) {
+  await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
+  let tele = null;
+  for (let i = 0; i < 120 && !tele; i++) {
+    await step(page, 2);
+    tele = (await events(page)).find((e) => e.type === 'briar-telegraph');
+  }
+  expect(tele).toBeTruthy();
+  let s = await state(page);
+  const b = s.enemies.find((e: any) => e.id === tele!.data.id);
+  if (how === 'guard') {
+    await face(page, b.x, b.z);
+    await page.keyboard.down('ShiftLeft');   // raised well before the lunge lands: a block, not a parry
+  } else {
+    // Turn side-on to the briar: face a point square to its right.
+    s = await state(page);
+    const dx = b.x - s.player.x, dz = b.z - s.player.z;
+    await face(page, s.player.x + dz, s.player.z - dx);
+  }
+  s = await state(page);
+  let before = s, base = 0, peak = -Infinity, at = -1;
+  const along = (st: any) => st.figure.head[0] * st.figure.joltDir[0] + st.figure.head[2] * st.figure.joltDir[1];
+  for (let i = 0; i < 180; i++) {
+    s = await step(page, 1);
+    if (at < 0 && s.figure.jolt > 0) { at = i; base = along({ ...before, figure: { ...before.figure, joltDir: s.figure.joltDir } }); }
+    if (at >= 0) {
+      if (along(s) > peak) peak = along(s);
+      if (i - at === 4) await shot(`9-hit-${how}`);
+      if (i - at > 30) break;
+    }
+    before = s;
+  }
+  if (how === 'guard') await page.keyboard.up('ShiftLeft');
+  expect(at, `no blow reached the player: ${JSON.stringify((await events(page)).map((e) => [e.tick, e.type]))}, jolt ${s.figure.jolt}, hp ${s.player.health}`).toBeGreaterThanOrEqual(0);
+  // Settled again half a second after.
+  expect(s.figure.jolt).toBeLessThan(0.02);
+  console.log(`after the blow (${how}): ${JSON.stringify(s.figure)}`);
+  return { base, peak, kinds: (await events(page)).map((e) => e.type).filter((t) => ['block', 'parry', 'player-hurt', 'ward-broke'].includes(t)) };
+}
+
+test('the player on the rig: a blow from the side jolts the body the way it pushes', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page, '&rig=1');
+  await begin(page);
+  const side = await takeBlow(page, 'side', shot);
+  expect(side.kinds).toContain('player-hurt');
+  console.log(`hit from the side (hurt): head ${side.base.toFixed(3)} -> ${side.peak.toFixed(3)} m along the push`);
+  // The flinch clip alone rocks the head back, not sideways: the jolt carries it along the push.
+  expect(side.peak - side.base).toBeGreaterThan(0.08);
+  expect(errors).toEqual([]);
+});
+
+test('the player on the rig: a blocked blow jolts the guard less', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page, '&rig=1');
+  await begin(page);
+  const guard = await takeBlow(page, 'guard', shot);
+  expect(guard.kinds).toContain('block');
+  expect(guard.kinds).not.toContain('player-hurt');
+  console.log(`blocked: head ${guard.base.toFixed(3)} -> ${guard.peak.toFixed(3)} m along the push`);
+  expect(guard.peak - guard.base).toBeGreaterThan(0.025);
+  expect(guard.peak - guard.base).toBeLessThan(0.12);   // about half the hurt's (JOLT), and no pile-up
   expect(errors).toEqual([]);
 });
