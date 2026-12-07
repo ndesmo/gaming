@@ -3,7 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { CLIP_STRIKE, MOVE_SPLITS, RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotRate, oneShotTime, poseFor } from '../../src/render/rig-clips';
 import { Player, TUNING } from '../../src/game/player';
-import { LEAN, leanStep, leanTarget } from '../../src/render/player-figure';
+import { JOLT, LEAN, joltCurve, leanStep, leanTarget } from '../../src/render/player-figure';
 import { TICK } from '../../src/engine/loop';
 import type { InputFrame } from '../../src/engine/input';
 
@@ -165,5 +165,34 @@ describe('lean into turns', () => {
       expect(Math.abs(turn(1, Math.PI / 2, fps).peak - s60)).toBeLessThan(0.1 * Math.abs(s60));
       expect(Math.abs(curve(2, fps).held - c60)).toBeLessThan(0.1 * c60);
     }
+  });
+});
+
+describe('hit reactions (#148)', () => {
+  it('the jolt snaps in, peaks at JOLT.peak and settles within half a second', () => {
+    expect(joltCurve(0)).toBe(0);
+    expect(joltCurve(-0.1)).toBe(0);
+    expect(joltCurve(Infinity)).toBe(0);   // before the first blow: not NaN, which would poison the bones
+    expect(joltCurve(NaN)).toBe(0);
+    expect(joltCurve(JOLT.peak)).toBeCloseTo(1, 6);
+    for (const t of [0.01, 0.05, 0.1, 0.2]) expect(joltCurve(t)).toBeLessThanOrEqual(1);
+    expect(joltCurve(JOLT.peak * 0.5)).toBeGreaterThan(0.8);   // fast in: most of the way in half the rise
+    expect(joltCurve(0.5)).toBeLessThan(0.05);
+  });
+  it('a hurt jolts hardest, then a ward, a block, a parry', () => {
+    expect(JOLT.hurt).toBeGreaterThan(JOLT.warded);
+    expect(JOLT.warded).toBeGreaterThan(JOLT.blocked);
+    expect(JOLT.blocked).toBeGreaterThan(JOLT.parried);
+  });
+  it('the simulation records each blow and its push, away from the attacker', () => {
+    const noop = () => {};
+    const p = new Player({ swing: noop, hitWindow: noop, dodged: noop, hurt: noop, blocked: noop, warded: noop, down: noop });
+    p.x = 0; p.z = 0; p.yaw = 0;
+    expect(p.receiveHit(3, 0, 1)).toBe('hurt');   // from the +x side
+    expect(p.lastHit).toMatchObject({ n: 1, kind: 'hurt' });
+    expect(p.lastHit.dx).toBeCloseTo(-1, 6);
+    expect(p.lastHit.dz).toBeCloseTo(0, 6);
+    expect(p.receiveHit(3, 0, 1)).toBe('ignored');   // invulnerable: not a blow
+    expect(p.lastHit.n).toBe(1);
   });
 });

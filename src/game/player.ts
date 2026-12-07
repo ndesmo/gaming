@@ -10,6 +10,8 @@
 import type { InputFrame } from '../engine/input';
 
 export type PlayerState = 'move' | 'attack' | 'dodge' | 'hurt' | 'down';
+/** How a blow that reached the player was taken. */
+export type HitKind = 'hurt' | 'blocked' | 'parried' | 'warded';
 
 export const TUNING = {
   runSpeed: 5.4,
@@ -73,6 +75,12 @@ export class Player {
    * the stick) are not turns and do not count.
    */
   yawRate = 0;
+  /**
+   * The last blow that reached the player, for presentation (the rig's hit reaction): `n` counts
+   * blows, `dx dz` is the push on the ground (unit, away from the attacker), `kind` how it was
+   * taken. Nothing in the simulation reads it.
+   */
+  readonly lastHit: { n: number; dx: number; dz: number; kind: HitKind } = { n: 0, dx: 0, dz: 1, kind: 'hurt' };
 
   constructor(private events: PlayerEvents) {}
 
@@ -214,9 +222,17 @@ export class Player {
   receiveHit(fx: number, fz: number, damage: number): 'ignored' | 'blocked' | 'parried' | 'hurt' {
     if (this.state === 'down' || this.isInvulnerable()) return 'ignored';
     const toward = Math.atan2(fx - this.x, fz - this.z);
+    const push = Math.hypot(this.x - fx, this.z - fz);
+    const took = (kind: HitKind) => {
+      const h = this.lastHit;
+      h.n++; h.kind = kind;
+      h.dx = push > 1e-6 ? (this.x - fx) / push : -Math.sin(this.yaw);
+      h.dz = push > 1e-6 ? (this.z - fz) / push : -Math.cos(this.yaw);
+    };
     const off = Math.abs(Math.atan2(Math.sin(toward - this.yaw), Math.cos(toward - this.yaw)));
     if (this.guarding && off < TUNING.guardArc) {
       const parry = this.guardHeldFor <= TUNING.parryWindow;
+      took(parry ? 'parried' : 'blocked');
       this.events.blocked(parry);
       const away = Math.hypot(this.x - fx, this.z - fz) || 1;
       this.vx = ((this.x - fx) / away) * (parry ? 1.5 : 3.5);
@@ -229,6 +245,7 @@ export class Player {
       this.vx = ((this.x - fx) / off2) * 2.5;
       this.vz = ((this.z - fz) / off2) * 2.5;
       this.invuln = TUNING.hurt.invuln;
+      took('warded');
       this.events.warded();
       return 'blocked';
     }
@@ -238,6 +255,7 @@ export class Player {
     this.vz = ((this.z - fz) / away) * TUNING.hurt.knockback;
     this.invuln = TUNING.hurt.invuln;
     this.enter('hurt');
+    took('hurt');
     this.events.hurt();
     if (this.health === 0) this.events.down();
     return 'hurt';
