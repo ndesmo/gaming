@@ -103,7 +103,8 @@ test('a guard raised just before the hit parries and staggers the briar', async 
 
 // Six taps a second (5 ticks released, 5 held), and a slower cadence just under the 0.3 s re-arm
 // (15 released, 10 held); that one again with a pause and resume after each release before a lunge,
-// since a pause does not count as rest (#197 review).
+// since a pause does not count as rest: the pause alone outlasts the re-arm, so a pause that
+// counted as rest would make that press parry.
 for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true]] as const) {
   test(`mashing guard (${rest} ticks released, ${hold} held${pause ? ', paused between' : ''}) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
     await open(page);
@@ -151,14 +152,15 @@ for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true
         }
         await step(page, Math.max(1, pressAt - (await state(page)).tick));
         if (pause) {
-          // Esc, Esc right before the press: the world (and the rest clock) stops while paused.
-          expect((await tap(page, 'Escape', 1)).mode).toBe('paused');
+          // Esc, wait longer than the re-arm, Esc, then press: the world (and the rest clock) stops
+          // while paused. 15 ticks released + 25 paused would be 40 > 18 if the pause counted.
+          expect((await tap(page, 'Escape', 25)).mode).toBe('paused');
           expect((await tap(page, 'Escape', 0)).mode).toBe('play');
         }
         pressed.push((await state(page)).tick);
         await page.keyboard.down('ShiftLeft');
         await step(page, Math.round(BRIAR.lunge * 60) + 2);
-        // What the rig shows for the blow just taken: a locked-out block jars the guard (critic, #197).
+        // What the rig shows for the blow just taken: a locked-out block jars the guard (#75).
         const last = (await hits()).at(-1);
         if (last && last.tick >= pressed[pressed.length - 1]) jolts.push([last.data?.early === true, (await state(page)).player.hitKind]);
       } else {

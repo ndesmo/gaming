@@ -356,9 +356,9 @@ describe('hitstop', () => {
       expect(p.receiveHit(0, 1, 1)).toBe('parried');
     });
     it('a 3-tick release is not rest: the next press only blocks', () => {
-      // That a pause, conversation or cutscene is not rest either (Game does not tick the player
-      // and adds no re-arm on resume) is proven end to end by the paused mash playtest
-      // (slice.spec.ts, "15 ticks released, 10 held, paused between"), which presses Esc for real.
+      // That a pause is not rest either (Game does not tick the player while paused) is checked end
+      // to end by the paused mash playtest (slice.spec.ts, "15 ticks released, 10 held, paused
+      // between"), which holds the pause for 25 ticks, longer than the re-arm, with real Esc presses.
       const p = fresh();
       run(p, true, 5); run(p, false, 3);
       run(p, true, 2);

@@ -408,7 +408,7 @@ test('the player on the rig: a blocked blow jolts the guard less', async ({ page
   expect(errors).toEqual([]);
 });
 
-// #197 review: a too-soon press must be seen, not only heard. A jarred block tips the body like a
+// #75: a too-soon press must be seen, not only heard. A jarred block tips the body like a
 // block but knocks the sword arm out of line, throwing the blade up and out beside the shoulder; compare 9-hit-jarred.png
 // with 9-hit-guard.png from the test above (both 4 ticks after the blow).
 test('the player on the rig: a too-soon block knocks the sword out of line', async ({ page }, info) => {
@@ -424,13 +424,13 @@ test('the player on the rig: a too-soon block knocks the sword out of line', asy
   expect(jarred.knock).toBeGreaterThan(0.6);
   expect(jarred.peak - jarred.base).toBeLessThan(0.12);   // the body no more than a block's
   expect(jarred.tipMove).toBeGreaterThan(0.2);
-  // Thrown up and out beside the shoulder, a shape a plain block never makes (#197 review of ea06974: it
-  // used to tuck in toward the body, which barely read).
+  // Thrown up and out beside the shoulder, a shape a plain block never makes (a knock
+  // that tucked the blade in toward the body barely read).
   expect(jarred.rise).toBeGreaterThan(0.3);
   expect(errors).toEqual([]);
 });
 
-// #197 review of c369b82: the knock is a tell of the guard. A counter swung straight after a jarred
+// #75: the knock is a tell of the guard. A counter swung straight after a jarred
 // block must draw the swing's own arc, not one thrown out of line by the knock.
 test('the player on the rig: a counter after a too-soon block is not thrown out of line', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });

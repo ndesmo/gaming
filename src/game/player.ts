@@ -151,6 +151,8 @@ export class Player {
     else if (input.pressed.dodge) this.buffered = { action: 'dodge', age: 0 };
     else if (!frozen && this.buffered && (this.buffered.age += dt) > TUNING.buffer) this.buffered = null;
     // Rest is measured on the key, not the raised guard, and only a press arms a window (#75).
+    // A press is judged when the key goes down: one made during a dodge and held keeps that
+    // verdict (armed or too soon) when the guard comes up after it, however long the dodge ran.
     if (input.held.guard) {
       if (!this.guardKeyHeld) {
         // Rest is summed in float ticks; the slack keeps an exact multiple of the step (18 × 1/60

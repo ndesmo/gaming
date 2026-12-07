@@ -32,8 +32,11 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
     the blade up and out beside the shoulder, so "too soon" reads apart from "too late".
   - A landed parry re-arms the next press at once (for a second attacker).
   - Only a press opens a window: a guard held through a dodge, swing or hurt comes back up blocking.
-  - A pause, conversation or cutscene is not rest.
-  - Mashing blind parries fewer blows than reading the telegraph (figures: `parryRearm` in TUNING).
+  - A press is judged when the key goes down, even if the guard only comes up after a dodge.
+  - A pause is not rest.
+  - Mashing blind parries fewer blows than reading the telegraph: the best blind cadence parries
+    about a third of blows (unit test "the best blind mash… parries under 40%"); a read telegraph
+    parries every one.
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.
