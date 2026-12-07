@@ -105,3 +105,9 @@ The proposal section by kind:
 - **Termination case:** the role; what it did in the last 7 days (passes, spend, merged work);
   who picks up its remaining duties, or why none are needed; its open PRs and claims and what
   happens to them; how to bring it back.
+
+A job req or role change may answer a **capability gap**: upcoming work (the focus, its
+sub-issues, the oldest approved issues) needs a tool or craft nothing in the studio provides. Its
+evidence is the issue's acceptance criteria and a verified check that the capability is absent;
+no failure is needed first. When closing it needs the owner (installing software, an account,
+an asset), "How it would be built" names the exact owner action, and the case is the request.
