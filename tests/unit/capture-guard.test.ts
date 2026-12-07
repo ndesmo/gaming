@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { createServer, type Server } from 'node:http';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { REPO_ROOT } from '../../tools/port.mjs';
+import { REPO_ROOT, staleAgainstHead } from '../../tools/port.mjs';
 
 // #70's promise, under test (critic, #202): a capture never shoots a server it did not start or
 // whose build stamp is not this worktree's. The foreign server here is another build: it serves
@@ -46,10 +46,13 @@ describe('capture refuses a foreign server', () => {
 
   it('fails, without building or leaving an output folder, when something already answers on its port', async () => {
     const fresh = join(out, 'refused');
+    const builds = join(REPO_ROOT, 'dist-capture');
+    const before = existsSync(builds) ? readdirSync(builds).sort() : [];
     const run = await capture('--port', String(v4Port), '--out', fresh);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('already answers');
-    expect(run.stderr).not.toContain('vite'); // the refusal comes before any build starts
+    // The refusal comes before any build starts: no new build directory, no output folder.
+    expect(existsSync(builds) ? readdirSync(builds).sort() : []).toEqual(before);
     expect(existsSync(fresh)).toBe(false);
   });
 
@@ -72,5 +75,18 @@ describe('capture refuses a foreign server', () => {
     const run = await capture('--views');
     expect(run.status).toBe(2);
     expect(run.stderr).toContain('--views needs a value');
+  });
+});
+
+// A reused server can serve a build that matches its disk and still predate the checkout: say so.
+describe('a build older than HEAD', () => {
+  const head = 'a'.repeat(40), old = 'b'.repeat(40), nonce = '11111111-1111-4111-8111-111111111111';
+  it('passes quietly when the stamp is HEAD, dirty or not, or git cannot say', () => {
+    expect(staleAgainstHead(`${head} ${nonce}`, head)).toBeNull();
+    expect(staleAgainstHead(`${head}+dirty ${nonce}`, head)).toBeNull();
+    expect(staleAgainstHead(`${old} ${nonce}`, '')).toBeNull();
+  });
+  it('names both commits when the stamp is another commit', () => {
+    expect(staleAgainstHead(`${old} ${nonce}`, head)).toContain('built from bbbbbbb, but HEAD is aaaaaaa');
   });
 });

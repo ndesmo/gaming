@@ -6,4 +6,5 @@ export function worktreePort(root?: string, env?: Record<string, string | undefi
 export function diskStamp(outDir: string): string | null;
 export function servedStamp(origin: string): Promise<string | null>;
 export function assertServesBuild(origin: string, outDir: string): Promise<string>;
+export function staleAgainstHead(stamp: string, head?: string): string | null;
 export const STAMP: RegExp;

@@ -23,8 +23,8 @@
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { assertServesBuild, REPO_ROOT, worktreePort } from './port.mjs';
 
 // name: [x, z, playerYaw, cameraYaw, cameraPitch, flags]
@@ -101,7 +101,11 @@ let cleaned = null;
 function cleanup() {
   cleaned ??= (async () => {
     await stopServer(server);
-    if (runDist) rmSync(runDist, { recursive: true, force: true });
+    // A held file handle must not turn a finished capture into a failure (critic, #202).
+    if (runDist) {
+      try { rmSync(runDist, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.warn(`could not remove ${runDist}: ${e.message}`); }
+      try { rmdirSync(dirname(runDist)); } catch { /* other runs still hold builds there */ }
+    }
   })();
   return cleaned;
 }

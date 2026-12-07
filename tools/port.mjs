@@ -11,6 +11,7 @@
  * working tree had changes, and a nonce unique to that build. A run compares the served stamp
  * with the one on disk, so a stale or foreign server is caught instead of trusted.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,5 +72,22 @@ export async function assertServesBuild(origin, outDir) {
       "Another server may hold the port; stop it, or set STUDIO_PORT. If it is another worktree's " +
       'server, the two paths hash to the same port: give one of them STUDIO_PORT.');
   }
+  const stale = staleAgainstHead(want);
+  if (stale) console.warn(`warning: ${outDir} ${stale}`);
   return want;
+}
+
+/**
+ * Why a matching build may still be old: null when the stamp's commit is HEAD (or git cannot
+ * say), else a sentence. A reused server (`--reuse`, STUDIO_REUSE_SERVER) can serve a build that
+ * matches its own disk and still predate the checkout (critic, #202).
+ */
+export function staleAgainstHead(stamp, head = gitHead()) {
+  const sha = stamp.split(' ')[0].replace(/\+dirty$/, '');
+  if (!head || sha === head) return null;
+  return `was built from ${sha.slice(0, 7)}, but HEAD is ${head.slice(0, 7)}: rebuild unless you meant an older build.`;
+}
+
+function gitHead() {
+  try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
 }
