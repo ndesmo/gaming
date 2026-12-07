@@ -304,6 +304,53 @@ describe('hitstop', () => {
       run(p, true, 2);
       expect(p.receiveHit(0, 1, 1)).toBe('parried');
     });
+    it('a locked-out press says so: its block is reported early, a late one is not', () => {
+      const seen: boolean[] = [];
+      const p = new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: (_parry: boolean, early: boolean) => { seen.push(early); }, warded: noop3, down: noop3 });
+      run(p, true, 5); run(p, false, 5); run(p, true, 2);
+      expect(p.parryArmed).toBe(false);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      run(p, true, 40);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      expect(seen).toEqual([true, false]);
+    });
+    it('a guard pressed on the same tick as a dodge keeps its window for when it comes back up', () => {
+      const p = fresh();
+      run(p, false, 30);
+      p.update(1 / 60, frame(true, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(true), 0, false);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+    });
+    it('a pause counts as rest, even with the key let go after it', () => {
+      const p = fresh();
+      run(p, true, 5); run(p, false, 3);
+      p.rearmGuard();
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      const q = fresh();
+      run(q, false, 30); run(q, true, 30);
+      q.rearmGuard(); // paused with the key held, released after the menu
+      run(q, false, 3); run(q, true, 2);
+      expect(q.receiveHit(0, 1, 1)).toBe('parried');
+    });
+    it('the best blind mash (18 ticks rested, 10 held) parries under 40% of blows at random times', () => {
+      // A lunge at each phase of the cadence, after it has settled. Pinned so a tuning change that
+      // makes blind mashing pay again fails here (#75: before it, a 1-tick mash parried ~91%).
+      const rest = Math.ceil(TUNING.parryRearm * 60), held = 10, period = rest + held;
+      const tally = { parried: 0, blocked: 0, hurt: 0, ignored: 0 };
+      for (let phase = 0; phase < period; phase++) {
+        const p = fresh();
+        for (let c = 0; c < 3; c++) { run(p, false, rest); run(p, true, held); }
+        for (let t = 0; t < phase; t++) p.update(1 / 60, frame(t >= rest), 0, false);
+        tally[p.receiveHit(0, 1, 0)]++;
+      }
+      const parryRate = tally.parried / period;
+      expect(parryRate).toBeGreaterThan(0.2);
+      expect(parryRate).toBeLessThan(0.4);
+      expect(tally.blocked).toBe(0);
+    });
     it('a parry that lands re-arms at once, so a second lunge can be parried', () => {
       const p = fresh();
       run(p, true, 3);

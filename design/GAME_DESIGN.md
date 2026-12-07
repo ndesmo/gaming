@@ -29,8 +29,12 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
   from a press, which staggers the attacker for a long punish. A press only parries if the key
   rested released for 0.3 s before it; a re-press within 0.3 s of releasing guard only blocks. A
   landed parry re-arms at once; a plain block does not. A guard held through a dodge, swing or
-  hurt comes back up blocking only, while a rested press made during one opens its window when
-  the guard comes up.
+  hurt comes back up blocking only, while a rested press made during one (even on the same tick
+  it starts) opens its window when the guard comes up. A pause or a conversation counts as rest.
+  A block from a locked-out press sounds duller than a late press's block, so the player can tell
+  "too soon after letting go" from "too late". Intended trade-off: the best blind mash (rest 0.3
+  s, hold 10 ticks) parries about 36% of blows and takes the rest, worse than reading the
+  telegraph or simply holding guard (a unit test pins it under 40%).
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.

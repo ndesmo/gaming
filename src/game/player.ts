@@ -49,7 +49,8 @@ export interface PlayerEvents {
   hitWindow(step: number, reach: number, arc: number): void;
   dodged(): void;
   hurt(): void;
-  blocked(parry: boolean): void;
+  /** `early`: a block that would have parried had the guard rested first (the re-arm lockout, #75). */
+  blocked(parry: boolean, early: boolean): void;
   /** A ward took the blow instead of the shield. */
   warded(): void;
   down(): void;
@@ -111,6 +112,24 @@ export class Player {
     if (this.invuln > 0) return true;
     if (this.state === 'dodge') return this.stateTime >= TUNING.dodge.invulnFrom && this.stateTime <= TUNING.dodge.invulnTo;
     return false;
+  }
+
+  /**
+   * Time the simulation did not run (paused, a conversation) counts as rest: the next press may
+   * parry, so a lockout never outlasts a menu.
+   */
+  rearmGuard(): void {
+    this.guardDownFor = Infinity;
+    // A key held into the pause and let go during it, or after it, also comes back rested.
+    if (this.guardKeyHeld) this.parriedThisRaise = true;
+  }
+
+  /**
+   * A guard raised on the same tick that a dodge or swing starts stays up for that tick only; it
+   * must not spend the press, so the window opens when the guard comes back up after the move.
+   */
+  private keepSameTickPress(wasGuarding: boolean) {
+    if (this.guarding && !wasGuarding) this.pressArmed = this.parryArmed;
   }
 
   private enter(state: PlayerState) {
@@ -177,12 +196,14 @@ export class Player {
           this.buffered = null;
           this.combo = 0;
           if (intent > 0.1 && this.lockTargetYaw === null) this.yaw = Math.atan2(ix, iz);
+          this.keepSameTickPress(wasGuarding);
           this.enter('attack');
           this.events.swing(0);
         } else if (this.buffered?.action === 'dodge') {
           this.buffered = null;
           this.dodgeDir = intent > 0.1 ? { x: ix / intent, z: iz / intent } : { x: this.facing.x, z: this.facing.z };
           if (this.lockTargetYaw === null && intent > 0.1) this.yaw = Math.atan2(ix, iz);
+          this.keepSameTickPress(wasGuarding);
           this.enter('dodge');
           this.events.dodged();
         }
@@ -272,7 +293,7 @@ export class Player {
       const parry = this.parryArmed && this.guardHeldFor <= TUNING.parryWindow;
       if (parry) this.parriedThisRaise = true;
       took(parry ? 'parried' : 'blocked');
-      this.events.blocked(parry);
+      this.events.blocked(parry, !parry && this.guardHeldFor <= TUNING.parryWindow);
       const away = Math.hypot(this.x - fx, this.z - fz) || 1;
       this.vx = ((this.x - fx) / away) * (parry ? 1.5 : 3.5);
       this.vz = ((this.z - fz) / away) * (parry ? 1.5 : 3.5);

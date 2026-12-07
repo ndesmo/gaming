@@ -7,7 +7,7 @@
  * Audio is presentation only: it never affects simulation, so tests run silent and identical.
  */
 export type Cue =
-  | 'swing' | 'hit' | 'kill' | 'telegraph' | 'lunge' | 'hurt' | 'block' | 'parry'
+  | 'swing' | 'hit' | 'kill' | 'telegraph' | 'lunge' | 'hurt' | 'block' | 'block-early' | 'parry'
   | 'dodge' | 'pickup' | 'place' | 'seal-stir' | 'seal-open' | 'blip' | 'secret';
 
 export class Audio {
@@ -146,6 +146,9 @@ export class Audio {
       case 'lunge': noise(700, 1, 0.22, 0.25); break;
       case 'hurt': tone('square', 300, 90, 0.25, 0.2); break;
       case 'block': tone('triangle', 520, 480, 0.12, 0.2); noise(2500, 3, 0.08, 0.2); break;
+      // A press too soon after a release: the block's thud with the ring dulled and dropped, so it
+      // reads as "guard not ready", distinct from a late press's clean block.
+      case 'block-early': tone('triangle', 300, 220, 0.14, 0.2); noise(900, 1.5, 0.1, 0.2, 'lowpass'); break;
       case 'parry': tone('sine', 1320, 1300, 0.6, 0.18); tone('sine', 1980, 1970, 0.5, 0.08); break;
       case 'dodge': noise(1100, 0.7, 0.2, 0.15); break;
       case 'pickup': tone('sine', 660, 660, 0.12, 0.12); tone('sine', 990, 990, 0.2, 0.1, 0.08); break;

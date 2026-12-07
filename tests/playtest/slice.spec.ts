@@ -163,9 +163,10 @@ for (const [rest, hold] of [[5, 5], [15, 10]] as const) {
     expect(got).not.toContain('parry');
     // The case #75 is about: a blow blocked within the parry window of its press, which used to parry.
     const inWindow = (await hits()).filter((e) => e.type === 'block')
-      .map((e) => e.tick - Math.max(...pressed.filter((t) => t <= e.tick)))
-      .filter((d) => d <= TUNING.parryWindow * 60);
+      .filter((e) => e.tick - Math.max(...pressed.filter((t) => t <= e.tick)) <= TUNING.parryWindow * 60);
     expect(inWindow.length, `presses ${pressed.join(',')}`).toBeGreaterThanOrEqual(1);
+    // Each of those is reported as a locked-out (early) block, which plays its own duller cue.
+    expect(inWindow.map((e) => e.data?.early)).toEqual(inWindow.map(() => true));
   });
 }
 
