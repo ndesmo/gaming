@@ -295,7 +295,7 @@ describe('hitstop', () => {
       run(p, true, 2);
       expect(p.guarding).toBe(true);
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
-      // The key was never let go: no lockout happened, so the dull cue must not play (critic, #197).
+      // The key was never let go: no lockout happened, so the dull cue must not play (#75).
       expect(seen).toEqual([false]);
     });
     it('a rested press made during a dodge parries once the guard comes up', () => {
@@ -313,7 +313,7 @@ describe('hitstop', () => {
       run(p, true, 5); run(p, false, 5); run(p, true, 2);
       expect(p.parryArmed).toBe(false);
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
-      // The rig shows it too, not only the sound: a locked-out block jolts as `jarred` (critic, #197).
+      // The rig shows it too, not only the sound: a locked-out block jolts as `jarred` (#75).
       expect(p.lastHit.kind).toBe('jarred');
       run(p, true, 40);
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
@@ -323,7 +323,7 @@ describe('hitstop', () => {
     it('mashing straight after a landed parry: the free re-arm buys one press, then the cadence holds', () => {
       // A parry re-arms the next press with no rest (a second briar's lunge). Mashing at 5/5 from
       // there spends that press on the first raise, and the next blow, whichever raise it meets,
-      // only blocks (critic, #197). A parry that lands re-arms again, by design, so blows land on
+      // only blocks (#75). A parry that lands re-arms again, by design, so blows land on
       // raises after the first only.
       for (let idle = 1; idle <= 8; idle++) {
         const p = fresh();
@@ -381,7 +381,7 @@ describe('hitstop', () => {
       expect(tally.blocked).toBe(0);
     });
     it('no blind mash cadence parries 40% of blows (rest 1-30 x hold 1-20 ticks)', () => {
-      // Without the lockout a 1-tick mash parried ~91%, so this fails if the lockout goes (#197 review).
+      // Without the lockout a 1-tick mash parried ~91%, so this fails if the lockout goes (#75).
       let best = 0, at = '';
       for (let rest = 1; rest <= 30; rest++) for (let held = 1; held <= 20; held++) {
         const period = rest + held;
@@ -408,25 +408,36 @@ describe('hitstop', () => {
     it('after a blocked lunge the next one is far enough off to rest and parry it', () => {
       // A blocked briar holds the attack token through its recovery; the next lunge needs a full
       // telegraph. Let go at the block, press just inside the parry window of the next lunge: the
-      // rest must cover the re-arm time with room to spare (#197 review).
+      // rest must cover the re-arm time with room to spare (#75).
       const nextHit = BRIAR.recover + BRIAR.telegraph;
       expect(nextHit - TUNING.parryWindow - TUNING.parryRearm).toBeGreaterThan(0.5);
       // Striking the blocker in its recovery frees the token early; the telegraph alone still covers it.
       expect(BRIAR.telegraph - TUNING.parryWindow).toBeGreaterThanOrEqual(TUNING.parryRearm);
     });
-    it('reading the telegraph parries every lunge in a run of six, at any spacing the briar allows', () => {
-      // Backs GAME_DESIGN.md's "a read telegraph parries every one" by play, not arithmetic (#197
-      // review). Lunges come at least a telegraph apart (shorter than the briar can really manage);
-      // the reader lets go at each blow and presses `lead` ticks before the next, at every lead
-      // inside the parry window.
-      const minGap = Math.ceil(BRIAR.telegraph * 60), maxGap = Math.ceil((BRIAR.recover + BRIAR.telegraph) * 60);
+    it('reading the telegraph parries the lunge after a block or a hit, at any spacing the briar allows', () => {
+      // Backs GAME_DESIGN.md's "a read telegraph parries every one" where the re-arm rest matters:
+      // the lunge before was blocked (guard pressed long before it, held through) or landed (guard
+      // down), not parried, so the read press needs a real rest. Each chain of six alternates that
+      // lunge with a read one. Gaps run from one telegraph (another briar may wind up the moment
+      // the blocker's token frees) to recover + telegraph (the same briar again); after a landed
+      // hit they start past the invulnerability, inside which a blow is ignored. The reader lets
+      // go at each blow and presses `lead` ticks before the next, at every lead inside the window.
+      const maxGap = Math.ceil((BRIAR.recover + BRIAR.telegraph) * 60);
       const maxLead = Math.floor(TUNING.parryWindow * 60);
-      for (let gap = minGap; gap <= maxGap; gap++) for (let lead = 1; lead <= maxLead; lead++) {
-        const p = fresh();
-        run(p, false, 30);
-        for (let lunge = 0; lunge < 6; lunge++) {
-          run(p, false, gap - lead); run(p, true, lead);
-          expect(p.receiveHit(0, 1, 0), `gap ${gap}, lead ${lead}, lunge ${lunge + 1}`).toBe('parried');
+      const early = maxLead + 5; // pressed this long before the blow: past the window, so it blocks
+      for (const before of ['blocked', 'hurt'] as const) {
+        const minGap = before === 'blocked' ? Math.ceil(BRIAR.telegraph * 60) : Math.ceil(TUNING.hurt.invuln * 60) + 1;
+        for (let gap = minGap; gap <= maxGap; gap++) for (let lead = 1; lead <= maxLead; lead++) {
+          const p = fresh();
+          run(p, false, 30);
+          for (let pair = 0; pair < 3; pair++) {
+            const at = `${before}, gap ${gap}, lead ${lead}, pair ${pair + 1}`;
+            if (before === 'blocked') { run(p, false, gap - early); run(p, true, early); }
+            else run(p, false, gap);
+            expect(p.receiveHit(0, 1, 0), at).toBe(before);
+            run(p, false, gap - lead); run(p, true, lead);
+            expect(p.receiveHit(0, 1, 0), at).toBe('parried');
+          }
         }
       }
     });
