@@ -1,0 +1,61 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Turnstone hunt (prototype)</title>
+<style>body{margin:0;background:#20262b;color:#dde;font:14px sans-serif}canvas{display:block;margin:0 auto}p{text-align:center}</style></head>
+<body><canvas id="c" width="640" height="480"></canvas>
+<p>Left / right (or A / D) to change lane. Walk into the flock with Space, or just watch. Keep moving one lane per row, stay twice at each edge, turn.</p>
+<script type="module">
+import { course, placeOf, METHODS } from "./hunt.mjs";
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const N = 6, LANE = 70, X0 = 320 - LANE * 2.5;
+const SEQ = [["Plain Hunt", 1.1], ["Plain Bob", 0.9], ["Cambridge Surprise", 0.75], ["Cambridge Surprise", 0.6]];
+const pitch = [880, 784, 698, 659, 587, 523]; // treble (the player) highest
+let ac; const tone = (f, t, v = 0.15, d = 0.35) => { const o = ac.createOscillator(), a = ac.createGain(); o.type = "triangle"; o.frequency.value = f; a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(a).connect(ac.destination); o.start(t); o.stop(t + d); };
+let state = "idle", stage = 0, rows = course(N, METHODS["Plain Hunt"][1]), r = 0, beat = 1.1, tNext = 0;
+let lane = 0, missRun = 0, scatter = 0, joined = false, msg = "the flock rings rounds on the tideline";
+let prev = rows[0], cur = rows[0], tRow = 0;
+const keys = {};
+addEventListener("keydown", (e) => {
+  if (!ac) ac = new AudioContext();
+  if (e.repeat) return;
+  if ((e.key === "ArrowLeft" || e.key === "a") && lane > 0) lane--;
+  if ((e.key === "ArrowRight" || e.key === "d") && lane < N - 1) lane++;
+  if (e.key === " " && state === "idle") { joined = true; lane = 0; stage = 0; start(); }
+});
+function start() { const [m, b] = SEQ[stage]; rows = course(N, METHODS[m][1]); r = 0; beat = b; state = "ringing"; msg = m; missRun = 0; }
+function strike(row, t) { row.forEach((bell, i) => tone(pitch[bell], t + (i * beat) / N, bell === 0 && joined ? 0.25 : 0.12)); }
+function step(now) {
+  if (state === "idle") { prev = cur = rows[0]; strike(rows[0], now); return; }
+  if (state === "scatter") { if (--scatter <= 0) { state = "idle"; joined = false; rows = course(N, METHODS["Plain Hunt"][1]); msg = "they settle back into rounds"; } return; }
+  prev = cur; r++; cur = rows[r]; tRow = now;
+  if (joined) {
+    if (lane === placeOf(cur, 0)) missRun = 0;
+    else if (++missRun > 2) { state = "scatter"; scatter = 4; msg = "scattered! (they will forgive you)"; tone(220, now, 0.2, 0.6); return; }
+    else tone(330, now, 0.08, 0.15);
+  }
+  strike(cur, now);
+  if (r === rows.length - 1) { // rounds again
+    if (stage < SEQ.length - 1) { stage++; start(); msg += ", faster"; }
+    else { state = "idle"; msg = "the whole flock lifts and wheels round you"; for (let i = 0; i < 24; i++) tone(pitch[i % N], now + i * 0.06, 0.1); joined = false; }
+  }
+}
+function draw(now) {
+  g.fillStyle = "#c9b98f"; g.fillRect(0, 0, 640, 480);
+  g.fillStyle = "#4b6f86"; g.fillRect(0, 0, 640, 90 + Math.sin(now) * 6);
+  const k = Math.min(1, (now - tRow) / (beat * 0.5));
+  for (let b = 0; b < N; b++) {
+    if (b === 0 && joined) continue;
+    const x = X0 + LANE * (placeOf(prev, b) + (placeOf(cur, b) - placeOf(prev, b)) * k);
+    const y = 300 + (state === "scatter" ? -120 - b * 15 : Math.sin(now * 9 + b) * 3);
+    g.fillStyle = b === 0 ? "#f4f1e6" : "#3b2a1e"; g.beginPath(); g.ellipse(x, y, 14, 10, 0, 0, 7); g.fill();
+    g.fillStyle = "#e08a2c"; g.fillRect(x - 6, y + 9, 3, 7); g.fillRect(x + 3, y + 9, 3, 7);
+  }
+  if (joined) { const x = X0 + LANE * lane; g.fillStyle = "#2c4a7a"; g.fillRect(x - 10, 280, 20, 40); g.fillStyle = "#f0d2b0"; g.beginPath(); g.arc(x, 272, 9, 0, 7); g.fill(); }
+  g.fillStyle = "#222"; g.fillText(msg + (joined && state === "ringing" ? `  row ${r}/${rows.length - 1}` : ""), 20, 460);
+}
+function frame() {
+  const now = ac ? ac.currentTime : performance.now() / 1000;
+  if (ac && now >= tNext) { step(now); tNext = now + beat; }
+  draw(now); requestAnimationFrame(frame);
+}
+frame();
+</script></body></html>
