@@ -38,7 +38,9 @@ If none, take the oldest. A focus PR gets the same review as any other: priority
   critic". Give the subagents the turntable and silhouette sheets as well as the game captures.
 - **Playtest reports** (`playtests/`): a report with no `## Mischief` section, or one whose
   section does not name a goal, its inputs and what happened, is a BLOCKER (`/playtester-loop`
-  §1.3). So is a description of a frame that the frame does not show.
+  §1.3); one reading `blocked by <what>` is not, if the cause is real. So is a description of a
+  frame that the frame does not show: frames are not committed, so judge against your own
+  `npm run capture` of the report's `sha`.
 - **Run `/critique`** with fresh subagents. Brief them with the issue's intent and acceptance
   criteria, the diff, the captures and the relevant design document, **never** the PR body's
   self-assessment or the author's reasoning.

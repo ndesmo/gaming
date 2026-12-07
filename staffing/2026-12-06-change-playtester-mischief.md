@@ -48,17 +48,22 @@ already say.
 
 A role change for the **playtester**. It is implemented in this PR:
 
-1. **No new build, no pass.** If `src`, `content`, `index.html`, `public` and `package.json` are
-   unchanged since the last report's `sha`, the playtester writes nothing and ends. Unchanged
+1. **No new build, no report.** If no input to the build has changed since the last report's
+   `sha` (`src`, `content`, `assets` (the served folder, which holds the rig and models),
+   `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`), the
+   playtester writes no report. It still runs the full suite once a day on an unchanged `main` and
+   files any regression, so load timeouts like those of 2026-12-04 are still caught. Unchanged
    rechecks such as #169 and #173 stop.
 2. **The mischief goal is required on every pass.** Re-running the suite does not count. A report
-   without one is not committed. The report template gets a required `## Mischief` section: the
+   without one is not committed, unless the goal truly could not run: then `## Mischief` says
+   `blocked by <what>` with the inputs tried, and suite regressions are filed regardless. The report template gets a required `## Mischief` section: the
    goal, the exact inputs, and what happened.
 3. **Frames are named and looked at again.** Every claim about a frame names the file and says
    only what is in it. Descriptions are never copied from an earlier report, and labels carry
    their source.
 4. **The critic enforces it.** A report with no complete `## Mischief` section, or with a frame
-   description the frame does not show, is a BLOCKER. Today these are FIX findings.
+   description the frame does not show (judged on the critic's own capture of the report's
+   `sha`), is a BLOCKER. Today these are FIX findings.
 
 It stops doing: rechecks of unchanged builds.
 
@@ -69,8 +74,10 @@ Sonnet pass on a docs-only day. [agent-judgment]
 
 ## Risks
 
-- **Mischief runs make passes longer.** The cap on a pass (90 minutes) still holds.
+- **Mischief runs make passes longer.** The cap on a pass still holds; a goal cut off by it is
+  reported as `blocked by`, not dropped.
 - **Fewer reports on quiet days.** This is intended: a report on an unchanged build added nothing.
+  The daily suite run on an unchanged `main` keeps the one useful thing those rechecks did.
 - **No permission changes.**
 
 ## How it would be built
@@ -82,7 +89,8 @@ This PR:
 
 ## How we'll know it worked
 
-By the review date:
+By the review date, judged on at least three reports written under the change (fewer: the date
+moves, `staffing/README.md` "Judge fast"):
 - Every playtest report merged or opened after this case merges has a `## Mischief` section with
   a goal, inputs and a result. [verified: the reports]
 - No playtest PR is opened on a build with no game change. [verified: `git diff` against each

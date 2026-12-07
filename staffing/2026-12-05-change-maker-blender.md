@@ -1,6 +1,6 @@
 # Role change: maker
 
-**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-08 · **Outcome:** pending
+**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-09 · **Outcome:** pending
 
 ## Gap
 

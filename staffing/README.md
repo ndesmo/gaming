@@ -30,9 +30,11 @@ accepted but never implemented is `inconclusive`.
 wait is for evidence, not for people: the changed role has to run enough passes under the new
 rules to show a difference. `Review by` is **three days after the change takes effect** (its
 implementation merges). A case not yet in effect on its date is not judged: talent moves the date
-three days on, in a one-line PR saying what it waits for. A case whose evidence is already clear
-(the role has run three or more passes under the change, or failed the same way again) may be
-judged before its date.
+three days on, in a one-line PR saying what it waits for. Count only passes that produced work
+under the change (a report, a PR, a case), not passes that skipped: with fewer than three on the
+date, move it three days on again, and after two moves judge it `inconclusive`. A case whose
+evidence is already clear (three or more such passes, or the same failure again) may be judged
+before its date. Dates count in UTC.
 
 `python tools/staffing.py scorecard` is how talent itself is judged: cases by kind and outcome,
 the hit rate (worked out of worked plus did-not-work), overdue reviews, and its PR record (cases
