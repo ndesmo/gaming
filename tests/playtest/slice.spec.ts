@@ -4,6 +4,8 @@
  * whether they are fun (QUALITY.md, "What automated tests cannot establish").
  */
 import { test, expect, type Page } from '@playwright/test';
+import { BRIAR } from '../../src/game/briar';
+import { TUNING } from '../../src/game/player';
 import { begin, checkpoint, events, face, fight, hold, keysToward, open, readDialogue, route, state, step, tap, walkTo } from './harness';
 
 const TICK_HZ = 60;
@@ -98,6 +100,91 @@ test('a guard raised just before the hit parries and staggers the briar', async 
   const held = (await events(page)).find((e) => e.type === 'hitstop');
   expect(held?.data.ids).toEqual([lunge!.data.id]);
 });
+
+// Six taps a second (5 ticks released, 5 held), and a slower cadence just under the 0.3 s re-arm
+// (15 released, 10 held); that one again with a pause and resume after each release before a lunge,
+// since a pause does not count as rest: the pause alone outlasts the re-arm, so a pause that
+// counted as rest would make that press parry.
+for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true]] as const) {
+  test(`mashing guard (${rest} ticks released, ${hold} held${pause ? ', paused between' : ''}) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
+    await open(page);
+    await begin(page);
+    await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
+    await face(page, 3, 10);
+    // Tap guard until at least two blows have been blocked.
+    const hits = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)));
+    const taken = () => hits().then((ev) => ev.map((e) => e.type));
+    // Ticks of the presses landed just before a lunge, to show some blocks fell inside the parry window.
+    const pressed: number[] = [];
+    // For each blow taken right after such a press: was it an early block, and the jolt the rig got.
+    const jolts: [boolean, string][] = [];
+    // Spend the fresh (rested) raise at once, before the briar is in reach, so every later raise is a tap.
+    await page.keyboard.down('ShiftLeft');
+    await step(page, 1);
+    let got: string[] = [];
+    let seen = 0;
+    for (let i = 0; i < 200 && got.filter((t) => t === 'block').length < 2 && !got.includes('parry'); i++) {
+      const tele = (await events(page)).filter((e) => e.type === 'briar-telegraph');
+      if (tele.length > seen) {
+        // A briar is winding up. Keep tapping, but land one tap's press just as its lunge starts, the
+        // moment that parried before #75: lower the guard and turn to the briar, tap again if the
+        // release would otherwise run past `rest` ticks, then press and hold through the lunge.
+        // Every release lasts at most `rest` ticks (under the 0.3 s rest), so the blow must be
+        // blocked, not parried.
+        seen = tele.length;
+        const t = tele[tele.length - 1];
+        const pressAt = t.tick + Math.round(BRIAR.telegraph * 60) - 1;
+        await page.keyboard.up('ShiftLeft');
+        const released = (await state(page)).tick;
+        // Turn to it (a briar behind the player takes more than one short turn).
+        for (let k = 0; k < 3; k++) {
+          const z = await state(page);
+          const b = z.enemies.find((e: any) => e.id === t.data.id);
+          if (!b) break;
+          const off = Math.atan2(b.x - z.player.x, b.z - z.player.z) - z.player.yaw;
+          if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.5) break;
+          await face(page, b.x, b.z);
+        }
+        if (pressAt - rest > released) {
+          await page.keyboard.down('ShiftLeft');
+          await step(page, Math.max(1, pressAt - rest - (await state(page)).tick));
+          await page.keyboard.up('ShiftLeft');
+        }
+        await step(page, Math.max(1, pressAt - (await state(page)).tick));
+        if (pause) {
+          // Esc, wait longer than the re-arm, Esc, then press: the world (and the rest clock) stops
+          // while paused. 15 ticks released + 25 paused would be 40 > 18 if the pause counted.
+          expect((await tap(page, 'Escape', 25)).mode).toBe('paused');
+          expect((await tap(page, 'Escape', 0)).mode).toBe('play');
+        }
+        pressed.push((await state(page)).tick);
+        await page.keyboard.down('ShiftLeft');
+        await step(page, Math.round(BRIAR.lunge * 60) + 2);
+        // What the rig shows for the blow just taken: a locked-out block jars the guard (#75).
+        const last = (await hits()).at(-1);
+        if (last && last.tick >= pressed[pressed.length - 1]) jolts.push([last.data?.early === true, (await state(page)).player.hitKind]);
+      } else {
+        await page.keyboard.up('ShiftLeft');
+        await step(page, rest);
+      }
+      await page.keyboard.down('ShiftLeft');
+      await step(page, hold);
+      got = await taken();
+    }
+    await page.keyboard.up('ShiftLeft');
+    expect(got.filter((t) => t === 'block').length, `events: ${got.join(',')}`).toBeGreaterThanOrEqual(2);
+    expect(got).not.toContain('parry');
+    // The case #75 is about: a blow blocked within the parry window of its press, which used to parry.
+    const inWindow = (await hits()).filter((e) => e.type === 'block')
+      .filter((e) => e.tick - Math.max(...pressed.filter((t) => t <= e.tick)) <= TUNING.parryWindow * 60);
+    expect(inWindow.length, `presses ${pressed.join(',')}`).toBeGreaterThanOrEqual(1);
+    // Each of those is reported as a locked-out (early) block, which plays its own duller cue.
+    expect(inWindow.map((e) => e.data?.early)).toEqual(inWindow.map(() => true));
+    // And it is seen as well as heard: an early block, and only an early block, jolts the rig as `jarred`.
+    expect(jolts.some(([early]) => early), `jolts ${JSON.stringify(jolts)}`).toBe(true);
+    for (const [early, kind] of jolts) expect(kind === 'jarred', `jolts ${JSON.stringify(jolts)}`).toBe(early);
+  });
+}
 
 /** Lock on, close in and swing with real input until a blow lands; returns its hitstop event, watched tick by tick. */
 async function landBlow(page: Page): Promise<{ tick: number; type: string; data?: any }> {

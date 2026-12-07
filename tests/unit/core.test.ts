@@ -7,7 +7,7 @@ import { shieldSvg } from '../../src/ui/hud';
 import { stickVector, STICK_RADIUS } from '../../src/ui/touch';
 import { Input } from '../../src/engine/input';
 import { Player, TUNING } from '../../src/game/player';
-import { Briar, HITSTOP } from '../../src/game/briar';
+import { Briar, BRIAR, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
 import { chooseBranch, Conversation, CutscenePlayer, Flags } from '../../src/game/story';
 import { Cutscene, Dialogue, Region } from '../../src/content/schema';
@@ -258,6 +258,198 @@ describe('hitstop', () => {
     for (let i = 0; i < 60; i++) p.update(1 / 60, guard, 0, true);
     expect(p.guardHeldFor).toBeGreaterThan(TUNING.parryWindow);
     expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+  });
+  describe('parry re-arm (#75)', () => {
+    const noop3 = () => {};
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const frame = (guard: boolean, pressed: Partial<typeof none> = {}) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none, guard }, pressed: { ...none, ...pressed } });
+    const fresh = () => new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: noop3, warded: noop3, down: noop3 });
+    const run = (p: Player, guard: boolean, ticks: number) => { for (let i = 0; i < ticks; i++) p.update(1 / 60, frame(guard), 0, false); };
+    it('a raise soon after a release only blocks; one after a rest parries', () => {
+      const p = fresh();
+      run(p, true, 5); run(p, false, 5); run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      const q = fresh();
+      run(q, true, 5); run(q, false, Math.ceil(TUNING.parryRearm * 60)); run(q, true, 2);
+      expect(q.receiveHit(0, 1, 1)).toBe('parried');
+    });
+    it('mashing guard at six presses a second only ever blocks after the first raise', () => {
+      // Five ticks down, five up: before #75 every raise reopened the window. Try a hit on each raise.
+      for (let presses = 1; presses <= 8; presses++) {
+        const p = fresh();
+        run(p, true, 5); run(p, false, 5);
+        for (let k = 1; k < presses; k++) { run(p, true, 5); run(p, false, 5); }
+        run(p, true, 2);
+        expect(p.receiveHit(0, 1, 1), `raise ${presses + 1}`).toBe('blocked');
+      }
+    });
+    it('a guard held through a dodge comes back up blocking, not parrying, and not reported early', () => {
+      const seen: boolean[] = [];
+      const p = new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: (_parry: boolean, early: boolean) => { seen.push(early); }, warded: noop3, down: noop3 });
+      run(p, false, 30);
+      run(p, true, 20); // a rested raise, its window long spent
+      p.update(1 / 60, frame(true, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(true), 0, false);
+      expect(p.state).toBe('move');
+      run(p, true, 2);
+      expect(p.guarding).toBe(true);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      // The key was never let go: no lockout happened, so the dull cue must not play (#75).
+      expect(seen).toEqual([false]);
+    });
+    it('a rested press made during a dodge parries once the guard comes up', () => {
+      const p = fresh();
+      run(p, false, 30);
+      p.update(1 / 60, frame(false, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(i > 10), 0, false);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+    });
+    it('a locked-out press says so: its block is reported early, a late one is not', () => {
+      const seen: boolean[] = [];
+      const p = new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: (_parry: boolean, early: boolean) => { seen.push(early); }, warded: noop3, down: noop3 });
+      run(p, true, 5); run(p, false, 5); run(p, true, 2);
+      expect(p.parryArmed).toBe(false);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      // The rig shows it too, not only the sound: a locked-out block jolts as `jarred` (#75).
+      expect(p.lastHit.kind).toBe('jarred');
+      run(p, true, 40);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      expect(p.lastHit.kind).toBe('blocked');
+      expect(seen).toEqual([true, false]);
+    });
+    it('mashing straight after a landed parry: the free re-arm buys one press, then the cadence holds', () => {
+      // A parry re-arms the next press with no rest (a second briar's lunge). Mashing at 5/5 from
+      // there spends that press on the first raise, and the next blow, whichever raise it meets,
+      // only blocks (#75). A parry that lands re-arms again, by design, so blows land on
+      // raises after the first only.
+      for (let idle = 1; idle <= 8; idle++) {
+        const p = fresh();
+        run(p, false, 30); run(p, true, 2);
+        expect(p.receiveHit(0, 1, 1)).toBe('parried');
+        run(p, true, 3); run(p, false, 5);
+        for (let k = 0; k < idle; k++) { run(p, true, 5); run(p, false, 5); }
+        run(p, true, 2);
+        expect(p.receiveHit(0, 1, 1), `after ${idle} idle raises`).toBe('blocked');
+      }
+    });
+    it('one press cannot parry twice: a same-tick guard that parries under a starting dodge spends the press', () => {
+      const p = fresh();
+      run(p, false, 30);
+      p.update(1 / 60, frame(true, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      // Briars update before the player: a lunge can land while the same-tick guard is still up.
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(true), 0, false);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+    });
+    it('a guard pressed on the same tick as a dodge keeps its window for when it comes back up', () => {
+      const p = fresh();
+      run(p, false, 30);
+      p.update(1 / 60, frame(true, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(true), 0, false);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+    });
+    it('a 3-tick release is not rest: the next press only blocks', () => {
+      // That a pause is not rest either (Game does not tick the player while paused) is checked end
+      // to end by the paused mash playtest (slice.spec.ts, "15 ticks released, 10 held, paused
+      // between"), which holds the pause for 25 ticks, longer than the re-arm, with real Esc presses.
+      const p = fresh();
+      run(p, true, 5); run(p, false, 3);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+    });
+    it('the best blind mash (18 ticks rested, 10 held) parries under 40% of blows at random times', () => {
+      // A lunge at each phase of the cadence, after it has settled. Pinned so a tuning change that
+      // makes blind mashing pay again fails here (#75: before it, a 1-tick mash parried ~91%).
+      const rest = Math.ceil(TUNING.parryRearm * 60), held = 10, period = rest + held;
+      const tally = { parried: 0, blocked: 0, hurt: 0, ignored: 0 };
+      for (let phase = 0; phase < period; phase++) {
+        const p = fresh();
+        for (let c = 0; c < 3; c++) { run(p, false, rest); run(p, true, held); }
+        for (let t = 0; t < phase; t++) p.update(1 / 60, frame(t >= rest), 0, false);
+        tally[p.receiveHit(0, 1, 0)]++;
+      }
+      const parryRate = tally.parried / period;
+      expect(parryRate).toBeGreaterThan(0.2);
+      expect(parryRate).toBeLessThan(0.4);
+      expect(tally.blocked).toBe(0);
+    });
+    it('no blind mash cadence parries 40% of blows (rest 1-30 x hold 1-20 ticks)', () => {
+      // Without the lockout a 1-tick mash parried ~91%, so this fails if the lockout goes (#75).
+      let best = 0, at = '';
+      for (let rest = 1; rest <= 30; rest++) for (let held = 1; held <= 20; held++) {
+        const period = rest + held;
+        let parried = 0;
+        for (let phase = 0; phase < period; phase++) {
+          const p = fresh();
+          for (let c = 0; c < 3; c++) { run(p, false, rest); run(p, true, held); }
+          for (let t = 0; t < phase; t++) p.update(1 / 60, frame(t >= rest), 0, false);
+          if (p.receiveHit(0, 1, 0) === 'parried') parried++;
+        }
+        if (parried / period > best) { best = parried / period; at = `${rest}/${held}`; }
+      }
+      expect(best, `best cadence ${at}`).toBeLessThan(0.4);
+    });
+    it('rest of the re-arm time to the tick arms, one tick less does not', () => {
+      const ticks = Math.ceil(TUNING.parryRearm * 60);
+      const p = fresh();
+      run(p, true, 5); run(p, false, ticks); run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      const q = fresh();
+      run(q, true, 5); run(q, false, ticks - 1); run(q, true, 2);
+      expect(q.receiveHit(0, 1, 1)).toBe('blocked');
+    });
+    it('after a blocked lunge the next one is far enough off to rest and parry it', () => {
+      // A blocked briar holds the attack token through its recovery; the next lunge needs a full
+      // telegraph. Let go at the block, press just inside the parry window of the next lunge: the
+      // rest must cover the re-arm time with room to spare (#75).
+      const nextHit = BRIAR.recover + BRIAR.telegraph;
+      expect(nextHit - TUNING.parryWindow - TUNING.parryRearm).toBeGreaterThan(0.5);
+      // Striking the blocker in its recovery frees the token early; the telegraph alone still covers it.
+      expect(BRIAR.telegraph - TUNING.parryWindow).toBeGreaterThanOrEqual(TUNING.parryRearm);
+    });
+    it('reading the telegraph parries the lunge after a block or a hit, at any spacing the briar allows', () => {
+      // Backs GAME_DESIGN.md's "a read telegraph parries every one" where the re-arm rest matters:
+      // the lunge before was blocked (guard pressed long before it, held through) or landed (guard
+      // down), not parried, so the read press needs a real rest. Each chain of six alternates that
+      // lunge with a read one. Gaps run from one telegraph (another briar may wind up the moment
+      // the blocker's token frees) to recover + telegraph, an upper bound past which a longer gap
+      // only adds rest (the same briar's real cycle, with its approach, is longer still); after a
+      // landed hit they start past the invulnerability, inside which a blow is ignored. The reader
+      // lets go at each blow and presses `lead` ticks before the next, at every lead inside the
+      // window. Every blow comes from straight ahead, so this says nothing about the guard arc.
+      const maxGap = Math.ceil((BRIAR.recover + BRIAR.telegraph) * 60);
+      const maxLead = Math.floor(TUNING.parryWindow * 60);
+      const early = maxLead + 5; // pressed this long before the blow: past the window, so it blocks
+      for (const before of ['blocked', 'hurt'] as const) {
+        const minGap = before === 'blocked' ? Math.ceil(BRIAR.telegraph * 60) : Math.ceil(TUNING.hurt.invuln * 60) + 1;
+        for (let gap = minGap; gap <= maxGap; gap++) for (let lead = 1; lead <= maxLead; lead++) {
+          const p = fresh();
+          run(p, false, 30);
+          for (let pair = 0; pair < 3; pair++) {
+            const at = `${before}, gap ${gap}, lead ${lead}, pair ${pair + 1}`;
+            if (before === 'blocked') { run(p, false, gap - early); run(p, true, early); }
+            else run(p, false, gap);
+            expect(p.receiveHit(0, 1, 0), at).toBe(before);
+            run(p, false, gap - lead); run(p, true, lead);
+            expect(p.receiveHit(0, 1, 0), at).toBe('parried');
+          }
+        }
+      }
+    });
+    it('a parry that lands re-arms at once, so a second lunge can be parried', () => {
+      const p = fresh();
+      run(p, true, 3);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      run(p, false, 3); run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+    });
   });
 });
 

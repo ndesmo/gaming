@@ -25,8 +25,21 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
 - **Lock-on** to the nearest enemy in view; the camera frames both; strafing replaces turning.
 - **Sword**: a three-hit combo with input buffering (0.2 s).
 - **Dodge**: 0.42 s, invulnerable from 0.03 to 0.32 s.
-- **Guard** in an arc in front; **parry** by raising it within 0.18 s of a hit, which staggers
-  the attacker for a long punish.
+- **Guard** in an arc in front; **parry** when a hit lands within 0.18 s of the guard coming up
+  from a press, which staggers the attacker for a long punish.
+  - A press parries only after 0.3 s of rest since guard was let go; a press sooner only blocks.
+    When that blow lands inside the window it would have parried, the block sounds duller and knocks
+    the blade up and out beside the shoulder, so "too soon" reads apart from "too late".
+  - A landed parry re-arms the next press at once (for a second attacker).
+  - Only a press opens a window: a guard held through a dodge, swing or hurt comes back up blocking.
+  - A press is judged when the key goes down, even if the guard only comes up after a dodge.
+  - A pause is not rest.
+  - Mashing blind parries fewer blows than reading the telegraph: the best blind cadence parries
+    about a third of blows (unit test "the best blind mash… parries under 40%"); a read telegraph
+    parries every one you face, even straight after a block or a hit, if the guard is let go when
+    that blow lands (unit test "reading the telegraph parries the lunge after a block or a hit").
+    Not yet true: a guard held through a block and let go only when the next wind-up starts, against
+    a second briar that winds up the moment the token frees, leaves about 0.07 s to let go (#215).
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.

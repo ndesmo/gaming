@@ -244,6 +244,9 @@ describe('hit reactions (#148)', () => {
   it('a hurt jolts hardest, then a ward, a block, a parry', () => {
     expect(JOLT.hurt).toBeGreaterThan(JOLT.warded);
     expect(JOLT.warded).toBeGreaterThan(JOLT.blocked);
+    // A jarred block tips the body like a block; it differs in shape (the sword arm's knock), not size.
+    expect(JOLT.jarred).toBe(JOLT.blocked);
+    expect(JOLT.knock).toBeGreaterThan(JOLT.hurt);
     expect(JOLT.blocked).toBeGreaterThan(JOLT.parried);
   });
   it('the simulation records each blow and its push, away from the attacker', () => {

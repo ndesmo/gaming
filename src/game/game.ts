@@ -125,7 +125,7 @@ export class Game {
       dodged: () => { this.cue('dodge'); this.log('dodge'); },
       // A blow that lands ends the player's own hold: it is never erased by it, nor delayed.
       hurt: () => { this.hitstop = 0; this.cue('hurt'); this.shake(0.8); this.log('player-hurt', { health: this.player.health }); },
-      blocked: (parry) => { this.hitstop = 0; this.cue(parry ? 'parry' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block'); if (parry) this.holdContact(HITSTOP.parry, this.ticking ? [this.ticking] : []); },
+      blocked: (parry, early) => { this.hitstop = 0; this.cue(parry ? 'parry' : early ? 'block-early' : 'block'); this.shake(parry ? 0.3 : 0.5); this.log(parry ? 'parry' : 'block', early ? { early } : undefined); if (parry) this.holdContact(HITSTOP.parry, this.ticking ? [this.ticking] : []); },
       warded: () => { this.hitstop = 0; this.cue('block'); this.shake(0.5); this.log('ward-broke'); },
       down: () => { this.log('player-down'); this.downTimer = 0; },
     });
@@ -792,8 +792,8 @@ export class Game {
     return {
       tick: this.loop.ticks,
       mode: this.mode,
-      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, castsShadow: castsAnyShadow(this.rig.root) },
-      figure: { rig: this.figure.ready, missing: this.figure.missing, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), lean: round(this.figure.lean), feet: this.figure.feetProbe().map(round), plantOn: round(this.figure.plantOn), legs: this.figure.poseProbe().map(round), jolt: round(this.figure.jolt), joltDir: this.figure.joltDir.map(round), look: this.figure.look.map(round), head: this.figure.ready ? this.figure.headProbe().map(round) : [], lookAt: this.lookPoint()?.toArray().map(round) ?? null, tip: this.figure.tipLocal().toArray().map(round), tipGround: round(this.figure.tipOverGround()),
+      player: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(p.yaw), state: p.state, stateTime: round(p.stateTime), hitstop: round(this.hitstop), health: p.health, maxHealth: p.maxHealth, ward: p.ward, grounded: p.grounded, guarding: p.guarding, parryArmed: p.parryArmed, hitKind: p.lastHit.kind, castsShadow: castsAnyShadow(this.rig.root) },
+      figure: { rig: this.figure.ready, missing: this.figure.missing, pose: this.figure.pose, clipTime: round(this.figure.clipTime), legYaw: round(this.figure.legYaw), lean: round(this.figure.lean), feet: this.figure.feetProbe().map(round), plantOn: round(this.figure.plantOn), legs: this.figure.poseProbe().map(round), jolt: round(this.figure.jolt), knock: round(this.figure.knock), joltDir: this.figure.joltDir.map(round), look: this.figure.look.map(round), head: this.figure.ready ? this.figure.headProbe().map(round) : [], lookAt: this.lookPoint()?.toArray().map(round) ?? null, tip: this.figure.tipLocal().toArray().map(round), tipGround: round(this.figure.tipOverGround()),
         tipClear: this.figure.ready ? round(this.figure.tipClearance(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight)) : 0,
         tipScreen: this.figure.ready ? this.figure.tipScreen(this.stage.camera, this.stage.renderer.domElement.clientWidth, this.stage.renderer.domElement.clientHeight).map(round) : [0, 0] },
       camera: { yaw: round(this.cam.yaw), pitch: round(this.cam.pitch), x: round(this.stage.camera.position.x), y: round(this.stage.camera.position.y), z: round(this.stage.camera.position.z) },

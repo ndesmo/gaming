@@ -39,8 +39,13 @@
  * - Hit reactions: each blow that reaches the player (Player.lastHit) jolts the chest, and a beat
  *   later the head, in the direction it pushes, on top of whatever is playing: a hurt's flinch, the
  *   guard, a swing. It snaps in fast and settles (JOLT); a blow from behind or the side tips the
- *   body that way, where the flinch clip alone always rocks back. Strongest when it hurts, smaller
- *   on a ward, a block, and least on a parry, so the four read apart.
+ *   body that way, where the flinch clip alone always rocks back. Strongest when it hurts, then a
+ *   ward, a block, and least on a parry. A jarred block (a press too soon after letting go, the
+ *   visible half of the duller `block-early` sound) tips the body only as much as a block: the
+ *   mistake is in the guard, not the footing, so it differs in shape, not size. The sword arm is
+ *   knocked out of line about the figure's forward axis (JOLT.knock), throwing the blade up and out
+ *   beside the shoulder whichever way the blow pushed: a silhouette a plain block never makes. Only
+ *   while the guard holds: leave it (a counter swing, a dodge) and the knock fades out at once (KNOCK_FADE).
  *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
@@ -155,8 +160,13 @@ export function twoBoneIK(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, 
  * when it peaks, seconds after the blow; the head follows `lag` seconds later and goes `head` as
  * far again, relative to the chest (a whip, not a block of wood).
  */
-export const JOLT = { hurt: 0.3, warded: 0.2, blocked: 0.14, parried: 0.08, peak: 0.07, lag: 0.04, head: 0.5 } as const;
-export type JoltKind = 'hurt' | 'warded' | 'blocked' | 'parried';
+export const JOLT = { hurt: 0.3, warded: 0.2, jarred: 0.14, blocked: 0.14, parried: 0.08, peak: 0.07, lag: 0.04, head: 0.5, knock: 0.7 } as const;
+export type JoltKind = 'hurt' | 'warded' | 'jarred' | 'blocked' | 'parried';
+
+/** Which way about the figure's forward axis throws the sword arm up (measured in rig.spec.ts). */
+const KNOCK_SIGN = -1;
+/** Once the pose leaves the guard, the knock fades with this time constant, seconds: it is a tell of the guard, not part of a counter swing. */
+const KNOCK_FADE = 0.04;
 
 /** The jolt's shape, `t` seconds after the blow: 0 before it, 1 at JOLT.peak, settled by about half a second. */
 export function joltCurve(t: number): number {
@@ -187,6 +197,8 @@ export class PlayerFigure {
   private hands: THREE.Object3D[] = [];
   private hips: THREE.Object3D | null = null;
   private spine: THREE.Object3D | null = null;
+  /** The sword arm's upper bone, knocked out of line by a jarred block. */
+  private swordArm: THREE.Object3D | null = null;
   private sword: THREE.Object3D | null = null;
   private swordTip: THREE.Object3D | null = null;
   private thighs: THREE.Object3D[] = [];
@@ -217,12 +229,15 @@ export class PlayerFigure {
   readonly look: [number, number] = [0, 0];
   /** The current hit reaction: the chest's tip now, radians, and the push it follows (world x z, unit). */
   jolt = 0;
+  /** The sword arm's knock now, radians: only a jarred block knocks it (JOLT.knock). */
+  knock = 0;
+  private knockAmp = 0;
   readonly joltDir: [number, number] = [0, 1];
   private joltN = -1;
   private joltT = Infinity;
   private joltAmp = 0;
   /** The jolt put on the chest and head last frame (local, premultiplied), taken off before the mixer runs. */
-  private readonly joltApplied = [new THREE.Quaternion(), new THREE.Quaternion()];
+  private readonly joltApplied = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 
   constructor() {
     this.root.visible = false;
@@ -253,6 +268,7 @@ export class PlayerFigure {
     this.head = byName('DEF-head') ?? null;
     this.hips = byName('DEF-hips') ?? null;
     this.spine = byName('DEF-spine.001') ?? null;
+    this.swordArm = byName('DEF-upper_arm.R') ?? null;
     this.thighs = ['DEF-thigh.L', 'DEF-thigh.R'].map(byName).filter((h): h is THREE.Object3D => !!h);
     for (const side of ['L', 'R']) {
       const [thigh, shin, foot] = ['thigh', 'shin', 'foot'].map((b) => byName(`DEF-${b}.${side}`));
@@ -333,7 +349,7 @@ export class PlayerFigure {
     if (!this.mixer) return;
     if (hit && hit.n !== this.joltN) {
       // The first sight of the counter is not a blow (the figure loaded after it), only a later change.
-      if (this.joltN >= 0) { this.joltT = 0; this.joltAmp = JOLT[hit.kind]; this.joltDir[0] = hit.dx; this.joltDir[1] = hit.dz; }
+      if (this.joltN >= 0) { this.joltT = 0; this.joltAmp = JOLT[hit.kind]; this.knockAmp = hit.kind === 'jarred' ? JOLT.knock : 0; this.joltDir[0] = hit.dx; this.joltDir[1] = hit.dz; }
       this.joltN = hit.n;
     } else if (dt > 0) this.joltT += dt;
     // A pose whose clip is missing falls back to the idle, with the idle's own timing.
@@ -350,6 +366,7 @@ export class PlayerFigure {
       this.current = next;
       this.pose = pose;
     }
+    if (pose !== 'guard' && dt > 0) this.knockAmp *= Math.exp(-dt / KNOCK_FADE);
     // Strafing: turn the legs toward the travel direction; moving away from the target, toward
     // the opposite direction, with the jog played backwards.
     let legTarget = 0, dir = 1;
@@ -376,7 +393,7 @@ export class PlayerFigure {
     this.root.rotation.z = -this.lean;
     // Some clips (the guard) hold the spine still and carry no track for it, so the mixer does not
     // rewrite it: take off last frame's jolt first, or it piles up frame on frame.
-    [this.spine, this.head].forEach((bone, i) => { bone?.quaternion.premultiply(_q1.copy(this.joltApplied[i]).invert()); this.joltApplied[i].identity(); });
+    [this.spine, this.head, this.swordArm].forEach((bone, i) => { bone?.quaternion.premultiply(_q1.copy(this.joltApplied[i]).invert()); this.joltApplied[i].identity(); });
     this.mixer.update(dt);
     this.applyLook(clipTime === null ? 0 : stateTime);
     this.aimHead(LOOKING.has(pose) ? lookAt : null, dt);
@@ -478,15 +495,19 @@ export class PlayerFigure {
   private applyJolt(): void {
     this.jolt = this.joltAmp * joltCurve(this.joltT);
     const head = this.joltAmp * JOLT.head * joltCurve(this.joltT - JOLT.lag);
-    if (!(this.jolt >= 1e-3 || head >= 1e-3)) return;
+    this.knock = this.knockAmp * joltCurve(this.joltT);
+    if (!(this.jolt >= 1e-3 || head >= 1e-3 || this.knock >= 1e-3)) return;
     // About the ground axis across the push (up x push), a positive turn carries the top along the push.
     const axis = _v1.set(this.joltDir[1], 0, -this.joltDir[0]);
-    for (const [i, bone, angle] of [[0, this.spine, this.jolt], [1, this.head, head]] as const) {
+    // The sword arm is knocked about the figure's own forward axis instead (KNOCK_SIGN), which
+    // throws the blade up and out beside the shoulder whichever way the blow pushed.
+    const fwd = _v3.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q4));
+    for (const [i, bone, angle] of [[0, this.spine, this.jolt], [1, this.head, head], [2, this.swordArm, this.knock]] as const) {
       if (!bone) continue;
       const parent = bone.parent!;
       parent.updateWorldMatrix(true, false);
       const p = parent.getWorldQuaternion(_q1);
-      const tip = _q2.setFromAxisAngle(axis, angle);
+      const tip = i === 2 ? _q2.setFromAxisAngle(fwd, KNOCK_SIGN * angle) : _q2.setFromAxisAngle(axis, angle);
       const local = this.joltApplied[i].copy(p).invert().multiply(tip).multiply(p);
       bone.quaternion.premultiply(local);
     }
