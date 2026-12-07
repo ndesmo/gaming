@@ -345,7 +345,7 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
     await face(page, s.player.x + dz, s.player.z - dx);
   }
   s = await state(page);
-  let before = s, base = 0, peak = -Infinity, at = -1, knock = 0, tipMove = 0, tip0: number[] = [];
+  let before = s, base = 0, peak = -Infinity, at = -1, knock = 0, tipMove = 0, rise = -Infinity, tip0: number[] = [], tipFar: number[] = [];
   const along = (st: any) => st.figure.head[0] * st.figure.joltDir[0] + st.figure.head[2] * st.figure.joltDir[1];
   for (let i = 0; i < 180; i++) {
     s = await step(page, 1);
@@ -353,7 +353,10 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
     if (at >= 0) {
       if (along(s) > peak) peak = along(s);
       knock = Math.max(knock, s.figure.knock);
-      tipMove = Math.max(tipMove, Math.hypot(...s.figure.tip.map((v: number, k: number) => v - tip0[k])));
+      const moved = Math.hypot(...s.figure.tip.map((v: number, k: number) => v - tip0[k]));
+      if (moved > tipMove) { tipMove = moved; tipFar = s.figure.tip; }
+      // How far the tip is thrown up out of the guard's line (player frame, +y up).
+      rise = Math.max(rise, s.figure.tip[1] - tip0[1]);
       if (i - at === 4) await shot(`9-hit-${how}`);
       if (i - at > 30) break;
     }
@@ -363,9 +366,11 @@ async function takeBlow(page: Page, how: 'guard' | 'jarred' | 'side', shot: (n: 
   expect(at, `no blow reached the player: ${JSON.stringify((await events(page)).map((e) => [e.tick, e.type]))}, jolt ${s.figure.jolt}, hp ${s.player.health}`).toBeGreaterThanOrEqual(0);
   // Settled again half a second after.
   expect(s.figure.jolt).toBeLessThan(0.02);
+  expect(s.figure.knock).toBeLessThan(0.02);
+  console.log(`tip before the blow (${how}): ${JSON.stringify(tip0)}, furthest ${JSON.stringify(tipFar)}, rose at most ${rise.toFixed(3)} m`);
   console.log(`after the blow (${how}): ${JSON.stringify(s.figure)}`);
   console.log(`blow events: ${JSON.stringify((await events(page)).filter((e) => ['block', 'parry', 'player-hurt'].includes(e.type)).map((e) => [e.tick, e.type, e.data?.early]))}`);
-  return { base, peak, knock, tipMove, hitKind: s.player.hitKind as string, kinds: (await events(page)).map((e) => e.type).filter((t) => ['block', 'parry', 'player-hurt', 'ward-broke'].includes(t)) };
+  return { base, peak, knock, tipMove, rise, hitKind: s.player.hitKind as string, kinds: (await events(page)).map((e) => e.type).filter((t) => ['block', 'parry', 'player-hurt', 'ward-broke'].includes(t)) };
 }
 
 test('the player on the rig: a blow from the side jolts the body the way it pushes', async ({ page }, info) => {
@@ -393,12 +398,13 @@ test('the player on the rig: a blocked blow jolts the guard less', async ({ page
   // A plain block holds the sword in line: no knock.
   expect(guard.hitKind).toBe('blocked');
   expect(guard.knock).toBe(0);
-  console.log(`blocked: sword tip moved at most ${guard.tipMove.toFixed(3)} m`);
+  console.log(`blocked: sword tip moved at most ${guard.tipMove.toFixed(3)} m, rose ${guard.rise.toFixed(3)} m`);
+  expect(guard.rise).toBeLessThan(0.1);
   expect(errors).toEqual([]);
 });
 
 // #197 review: a too-soon press must be seen, not only heard. A jarred block tips the body like a
-// block but knocks the sword arm out of line, so the blade swings wide; compare 9-hit-jarred.png
+// block but knocks the sword arm out of line, throwing the blade up over the shoulder; compare 9-hit-jarred.png
 // with 9-hit-guard.png from the test above (both 4 ticks after the blow).
 test('the player on the rig: a too-soon block knocks the sword out of line', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
@@ -413,5 +419,8 @@ test('the player on the rig: a too-soon block knocks the sword out of line', asy
   expect(jarred.knock).toBeGreaterThan(0.6);
   expect(jarred.peak - jarred.base).toBeLessThan(0.12);   // the body no more than a block's
   expect(jarred.tipMove).toBeGreaterThan(0.2);
+  // Thrown up over the shoulder, a shape a plain block never makes (#197 review of ea06974: it
+  // used to tuck in toward the body, which barely read).
+  expect(jarred.rise).toBeGreaterThan(0.3);
   expect(errors).toEqual([]);
 });

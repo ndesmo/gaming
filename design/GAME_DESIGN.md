@@ -29,7 +29,7 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
   from a press, which staggers the attacker for a long punish.
   - A press parries only after 0.3 s of rest since guard was let go; a press sooner only blocks.
     When that blow lands inside the window it would have parried, the block sounds duller and knocks
-    the sword arm out of line, so "too soon" reads apart from "too late".
+    the blade up over the shoulder, so "too soon" reads apart from "too late".
   - A landed parry re-arms the next press at once (for a second attacker).
   - Only a press opens a window: a guard held through a dodge, swing or hurt comes back up blocking.
   - A pause, conversation or cutscene is not rest.

@@ -34,21 +34,13 @@ export const TUNING = {
   buffer: 0.2,
   parryWindow: 0.18,
   /** Seconds the guard key must stay released before a fresh press opens a parry window again (#75).
-   * A press sooner than this is a plain block, so tapping guard cannot keep a window open; a parry
-   * that lands re-arms at once, so a second briar's lunge can be read and parried in turn. Only a
-   * press arms a window: a guard that comes back up on its own (the key held through a dodge, swing
-   * or hurt, then back to moving) only blocks, so holding guard and tapping dodge cannot parry. A plain
-   * block does not re-arm on purpose: only a read telegraph is rewarded. A blocked briar keeps the
-   * attack token through its 0.85 s recovery, so the next lunge lands at least 1.4 s after it (a
-   * unit test pins the margin); only striking that briar during its recovery frees the token sooner,
-   * and then the next lunge is still at least the 0.55 s telegraph away. Both guard
-   * timers run through hitstop on purpose: a frozen tick counts as rest toward this, and as held
-   * time against the parry window, as it does for the rest of the guard.
-   * Measured (unit tests): the best blind mash (rest 0.3 s, hold 10 ticks) parries about 36% of
-   * blows and takes the rest; a longer hold parries less. Every cadence of rest 1-30 and hold 1-20
-   * ticks stays under 40%, and a mash straight after a landed parry gets only its one free press.
-   * A rested press made during a dodge or swing, even on the tick it starts, opens its window when
-   * the guard comes up; one press opens one window, even if a blow lands on that same tick. */
+   * A press sooner than this only blocks, so tapping guard cannot keep a window open. A landed parry
+   * re-arms at once (for a second attacker); a plain block does not, so only a read telegraph is
+   * rewarded. Only a press arms a window: a guard that comes back up on its own (held through a
+   * dodge, swing or hurt) only blocks. A rested press made during a dodge or swing opens its window
+   * when the guard comes up; one press opens one window. Both guard timers run through hitstop.
+   * What a blind mash can still win, and the spacing of briar lunges this relies on, are measured
+   * and bounded by the unit tests in tests/unit/core.test.ts, not restated here. */
   parryRearm: 0.3,
   guardArc: 1.35,
 } as const;

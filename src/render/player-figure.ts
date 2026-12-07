@@ -43,7 +43,8 @@
  *   ward, a block, and least on a parry. A jarred block (a press too soon after letting go, the
  *   visible half of the duller `block-early` sound) tips the body only as much as a block: the
  *   mistake is in the guard, not the footing, so it differs in shape, not size. The sword arm is
- *   knocked out of line along the push (JOLT.knock), and the blade swings wide of the body.
+ *   knocked out of line about the figure's forward axis (JOLT.knock), throwing the blade up over the
+ *   shoulder whichever way the blow pushed: a silhouette a plain block never makes.
  *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
@@ -162,6 +163,9 @@ export const JOLT = { hurt: 0.3, warded: 0.2, jarred: 0.14, blocked: 0.14, parri
 export type JoltKind = 'hurt' | 'warded' | 'jarred' | 'blocked' | 'parried';
 
 /** The jolt's shape, `t` seconds after the blow: 0 before it, 1 at JOLT.peak, settled by about half a second. */
+/** Which way about the figure's forward axis throws the sword arm up (measured in rig.spec.ts). */
+const KNOCK_SIGN = -1;
+
 export function joltCurve(t: number): number {
   // Long after (or never: t is Infinity before the first blow), 0, not Infinity * 0.
   if (!(t > 0) || t > 20 * JOLT.peak) return 0;
@@ -491,12 +495,15 @@ export class PlayerFigure {
     if (!(this.jolt >= 1e-3 || head >= 1e-3 || this.knock >= 1e-3)) return;
     // About the ground axis across the push (up x push), a positive turn carries the top along the push.
     const axis = _v1.set(this.joltDir[1], 0, -this.joltDir[0]);
+    // The sword arm is knocked about the figure's own forward axis instead (KNOCK_SIGN), which
+    // throws the blade up over the shoulder whichever way the blow pushed.
+    const fwd = _v3.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q4));
     for (const [i, bone, angle] of [[0, this.spine, this.jolt], [1, this.head, head], [2, this.swordArm, this.knock]] as const) {
       if (!bone) continue;
       const parent = bone.parent!;
       parent.updateWorldMatrix(true, false);
       const p = parent.getWorldQuaternion(_q1);
-      const tip = _q2.setFromAxisAngle(axis, angle);
+      const tip = i === 2 ? _q2.setFromAxisAngle(fwd, KNOCK_SIGN * angle) : _q2.setFromAxisAngle(axis, angle);
       const local = this.joltApplied[i].copy(p).invert().multiply(tip).multiply(p);
       bone.quaternion.premultiply(local);
     }
