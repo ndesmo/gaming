@@ -7,7 +7,7 @@ import { shieldSvg } from '../../src/ui/hud';
 import { stickVector, STICK_RADIUS } from '../../src/ui/touch';
 import { Input } from '../../src/engine/input';
 import { Player, TUNING } from '../../src/game/player';
-import { Briar, HITSTOP } from '../../src/game/briar';
+import { Briar, BRIAR, HITSTOP } from '../../src/game/briar';
 import { discInCylinderShadow } from '../../src/game/shadow-geometry';
 import { chooseBranch, Conversation, CutscenePlayer, Flags } from '../../src/game/story';
 import { Cutscene, Dialogue, Region } from '../../src/content/schema';
@@ -364,6 +364,24 @@ describe('hitstop', () => {
       expect(parryRate).toBeGreaterThan(0.2);
       expect(parryRate).toBeLessThan(0.4);
       expect(tally.blocked).toBe(0);
+    });
+    it('rest of the re-arm time to the tick arms, one tick less does not', () => {
+      const ticks = Math.ceil(TUNING.parryRearm * 60);
+      const p = fresh();
+      run(p, true, 5); run(p, false, ticks); run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      const q = fresh();
+      run(q, true, 5); run(q, false, ticks - 1); run(q, true, 2);
+      expect(q.receiveHit(0, 1, 1)).toBe('blocked');
+    });
+    it('after a blocked lunge the next one is far enough off to rest and parry it', () => {
+      // A blocked briar holds the attack token through its recovery; the next lunge needs a full
+      // telegraph. Let go at the block, press just inside the parry window of the next lunge: the
+      // rest must cover the re-arm time with room to spare (#197 review).
+      const nextHit = BRIAR.recover + BRIAR.telegraph;
+      expect(nextHit - TUNING.parryWindow - TUNING.parryRearm).toBeGreaterThan(0.5);
+      // Striking the blocker in its recovery frees the token early; the telegraph alone still covers it.
+      expect(BRIAR.telegraph - TUNING.parryWindow).toBeGreaterThanOrEqual(TUNING.parryRearm);
     });
     it('a parry that lands re-arms at once, so a second lunge can be parried', () => {
       const p = fresh();

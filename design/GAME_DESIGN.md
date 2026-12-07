@@ -34,9 +34,12 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
   blow lands on that same tick. A pause, a conversation or a cutscene counts as rest, even with
   the key held through it: the next press may parry.
   A block from a locked-out press sounds duller than a late press's block, so the player can tell
-  "too soon after letting go" from "too late". Intended trade-off: the best blind mash (rest 0.3
-  s, hold 10 ticks) parries about 36% of blows and takes the rest, worse than reading the
-  telegraph or simply holding guard (a unit test pins it under 40%).
+  "too soon after letting go" from "too late". Intended trade-off: the blind mash with the best parry
+  rate (rest 0.3 s, hold 10 ticks) parries about 36% of blows and takes the rest; a longer hold
+  parries less and blocks more. Either is worse than reading the telegraph or simply holding guard
+  (a unit test pins the parry rate under 40%). A blocked briar keeps the attack token through its
+  recovery, so the next lunge lands at least 1.4 s later: letting go after a block and pressing
+  again for the next lunge leaves ample rest.
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.

@@ -36,8 +36,10 @@ export const TUNING = {
    * that lands re-arms at once, so a second briar's lunge can be read and parried in turn. Only a
    * press arms a window: a guard that comes back up on its own (the key held through a dodge, swing
    * or hurt, then back to moving) only blocks, so holding guard and tapping dodge cannot parry. A plain
-   * block does not re-arm on purpose: only a read telegraph is rewarded, and the attack token keeps
-   * two lunges from following within 0.3 s in nearly all cases. Both guard
+   * block does not re-arm on purpose: only a read telegraph is rewarded. A blocked briar keeps the
+   * attack token through its 0.85 s recovery, so the next lunge lands at least 1.4 s after it (a
+   * unit test pins the margin); only striking that briar during its recovery frees the token sooner,
+   * and then the next lunge is still at least the 0.55 s telegraph away. Both guard
    * timers run through hitstop on purpose: a frozen tick counts as rest toward this, and as held
    * time against the parry window, as it does for the rest of the guard. */
   parryRearm: 0.3,
@@ -163,7 +165,9 @@ export class Player {
     // Rest is measured on the key, not the raised guard, and only a press arms a window (#75).
     if (input.held.guard) {
       if (!this.guardKeyHeld) {
-        this.pressArmed = this.guardDownFor >= TUNING.parryRearm;
+        // Rest is summed in float ticks; the slack keeps an exact multiple of the step (18 × 1/60
+        // against 0.3) on the armed side however the sum rounds.
+        this.pressArmed = this.guardDownFor >= TUNING.parryRearm - 1e-6;
         this.pressLockedOut = !this.pressArmed;
         this.parriedThisRaise = false;
       }
