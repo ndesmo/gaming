@@ -259,6 +259,38 @@ describe('hitstop', () => {
     expect(p.guardHeldFor).toBeGreaterThan(TUNING.parryWindow);
     expect(p.receiveHit(0, 1, 1)).toBe('blocked');
   });
+  describe('parry re-arm (#75)', () => {
+    const noop3 = () => {};
+    const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
+    const frame = (guard: boolean) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none, guard }, pressed: { ...none } });
+    const fresh = () => new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: noop3, warded: noop3, down: noop3 });
+    const run = (p: Player, guard: boolean, ticks: number) => { for (let i = 0; i < ticks; i++) p.update(1 / 60, frame(guard), 0, false); };
+    it('a raise soon after a release only blocks; one after a rest parries', () => {
+      const p = fresh();
+      run(p, true, 5); run(p, false, 5); run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      const q = fresh();
+      run(q, true, 5); run(q, false, Math.ceil(TUNING.parryRearm * 60)); run(q, true, 2);
+      expect(q.receiveHit(0, 1, 1)).toBe('parried');
+    });
+    it('mashing guard at six presses a second covers far less time with a parry than it used to', () => {
+      // Five ticks down, five up: before #75 every raise reopened the window (about half of all ticks).
+      const p = fresh();
+      let parryTicks = 0;
+      for (let t = 0; t < 600; t++) {
+        p.update(1 / 60, frame(Math.floor(t / 5) % 2 === 0), 0, false);
+        if (p.guarding && p.parryArmed && p.guardHeldFor <= TUNING.parryWindow) parryTicks++;
+      }
+      expect(parryTicks).toBe(5); // only the very first raise
+    });
+    it('a parry that lands re-arms at once, so a second lunge can be parried', () => {
+      const p = fresh();
+      run(p, true, 3);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+      run(p, false, 3); run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
+    });
+  });
 });
 
 describe('touch stick', () => {

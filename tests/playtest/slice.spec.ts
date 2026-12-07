@@ -99,6 +99,25 @@ test('a guard raised just before the hit parries and staggers the briar', async 
   expect(held?.data.ids).toEqual([lunge!.data.id]);
 });
 
+test('mashing guard through the lunges blocks them but never parries (#75)', async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
+  await face(page, 3, 10);
+  // Tap guard about six times a second (five ticks down, five up) until two blows have reached the player.
+  const taken = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)).map((e) => e.type));
+  let got: string[] = [];
+  for (let i = 0; i < 150 && got.length < 2; i++) {
+    await page.keyboard.down('ShiftLeft');
+    await step(page, 5);
+    await page.keyboard.up('ShiftLeft');
+    await step(page, 5);
+    got = await taken();
+  }
+  expect(got.length).toBeGreaterThanOrEqual(2);
+  expect(got).not.toContain('parry');
+});
+
 /** Lock on, close in and swing with real input until a blow lands; returns its hitstop event, watched tick by tick. */
 async function landBlow(page: Page): Promise<{ tick: number; type: string; data?: any }> {
   let s = await tap(page, 'KeyQ', 1);
