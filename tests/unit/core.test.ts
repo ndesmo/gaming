@@ -414,6 +414,22 @@ describe('hitstop', () => {
       // Striking the blocker in its recovery frees the token early; the telegraph alone still covers it.
       expect(BRIAR.telegraph - TUNING.parryWindow).toBeGreaterThanOrEqual(TUNING.parryRearm);
     });
+    it('reading the telegraph parries every lunge in a run of six, at any spacing the briar allows', () => {
+      // Backs GAME_DESIGN.md's "a read telegraph parries every one" by play, not arithmetic (#197
+      // review). Lunges come at least a telegraph apart (shorter than the briar can really manage);
+      // the reader lets go at each blow and presses `lead` ticks before the next, at every lead
+      // inside the parry window.
+      const minGap = Math.ceil(BRIAR.telegraph * 60), maxGap = Math.ceil((BRIAR.recover + BRIAR.telegraph) * 60);
+      const maxLead = Math.floor(TUNING.parryWindow * 60);
+      for (let gap = minGap; gap <= maxGap; gap++) for (let lead = 1; lead <= maxLead; lead++) {
+        const p = fresh();
+        run(p, false, 30);
+        for (let lunge = 0; lunge < 6; lunge++) {
+          run(p, false, gap - lead); run(p, true, lead);
+          expect(p.receiveHit(0, 1, 0), `gap ${gap}, lead ${lead}, lunge ${lunge + 1}`).toBe('parried');
+        }
+      }
+    });
     it('a parry that lands re-arms at once, so a second lunge can be parried', () => {
       const p = fresh();
       run(p, true, 3);

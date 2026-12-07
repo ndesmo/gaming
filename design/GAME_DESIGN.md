@@ -36,7 +36,7 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
   - A pause is not rest.
   - Mashing blind parries fewer blows than reading the telegraph: the best blind cadence parries
     about a third of blows (unit test "the best blind mash… parries under 40%"); a read telegraph
-    parries every one.
+    parries every one (unit test "reading the telegraph parries every lunge in a run of six").
 - **Attack token**: one enemy attacks at a time, so groups are readable.
 - **Telegraphs**: every attack winds up at least 300 ms (a gate criterion, tested).
 - **Hitstop and shake** (reduced-shake option) sell impacts.
