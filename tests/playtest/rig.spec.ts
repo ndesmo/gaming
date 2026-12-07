@@ -45,7 +45,7 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   // the simulation's hit window): the clip time there must be the table's strike, where the blade
   // crosses the front. The next press goes in only after the check, so the chain happens then.
   const seen = new Set<string>();
-  const strikes: { pose: string; tip: number[]; clear: number; atStrike: number; windup: number[]; mid: number[]; raised: number[]; atHit: number[]; screen: number[] }[] = [];
+  const strikes: { pose: string; tip: number[]; tipGround: number; clear: number; atStrike: number; windup: number[]; mid: number[]; raised: number[]; atHit: number[]; screen: number[] }[] = [];
   await tap(page, 'KeyJ', 0);
   for (const pose of ['attack1', 'attack2', 'attack3'] as const) {
     s = await state(page);
@@ -72,7 +72,7 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
     expect(s.figure.pose).toBe(pose);
     expect(Math.abs(s.figure.clipTime - oneShotTime(pose, s.player.stateTime)!)).toBeLessThan(0.01);
     expect(Math.abs(s.figure.clipTime - RIG_CLIPS[pose].strikeAt!)).toBeLessThan(0.08);
-    strikes.push({ pose, tip: s.figure.tip, clear, atStrike: s.figure.tipClear, windup: windup!, mid, raised: raised!, atHit: atHit!, screen: s.figure.tipScreen });
+    strikes.push({ pose, tip: s.figure.tip, tipGround: s.figure.tipGround, clear, atStrike: s.figure.tipClear, windup: windup!, mid, raised: raised!, atHit: atHit!, screen: s.figure.tipScreen });
     await shot(`2-${pose}-strike`);
     if (pose !== 'attack3') await tap(page, 'KeyJ', 0);
   }
@@ -92,8 +92,9 @@ test('the player on the rig: walk, run, a three-step combo in step, a roll', asy
   // The thrust passes straight away from the camera, so it must angle clear on its strike tick.
   for (const x of strikes) expect(x.clear, x.pose).toBeGreaterThan(12);
   expect(strikes[1].atStrike).toBeGreaterThan(12);
-  // The finisher's chop ends low and ahead, above the ground, not through it.
-  expect(t3[1]).toBeLessThan(t1[1] - 0.3); expect(t3[1]).toBeGreaterThan(0.05); expect(t3[2]).toBeGreaterThan(1);
+  // The finisher's chop ends low and ahead, above the ground, not through it. Measured over the
+  // terrain under the tip: with foot IK (#148) the figure's origin is no longer where the soles are.
+  expect(t3[1]).toBeLessThan(t1[1] - 0.3); expect(strikes[2].tipGround).toBeGreaterThan(0.05); expect(t3[2]).toBeGreaterThan(1);
   // The finisher escalates where the player looks, from behind (screen pixels: [right of the
   // body's centre, above its top]). The wind-up is the simulation's 0.11 s, so the shape carries it:
   // the blade stands straight up over the head (tip high and near the body's centre line), where
@@ -232,5 +233,49 @@ test('the player on the rig: leans into turns and looks at the keeper', async ({
   s = await step(page, 40);
   expect(Math.abs(s.figure.look[0])).toBeLessThan(0.05);
   await shot('10-look-away');
+  expect(errors).toEqual([]);
+});
+
+// #148: foot IK on slopes. Standing across a slope west of the keeper's clearing (about 0.5 rise
+// per metre), one foot's ground is higher than the other's: both soles should still meet their own
+// ground, as they do on the flat. Then a few steps across the slope and a stop, by real keys.
+test('the player on the rig: the feet meet the ground on a slope', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const errors = await open(page, '&rig=1');
+  await begin(page);
+  // On the flat by the spawn: how high the ankles stand over the ground in the idle.
+  let s = await step(page, 40);
+  expect(s.figure.pose).toBe('idle');
+  const flat = (s.figure.feet[0] + s.figure.feet[1]) / 2;
+  console.log(`flat: ankles ${s.figure.feet.slice(0, 2)} m over the ground, ground under them ${s.figure.feet.slice(2)}`);
+  expect(Math.abs(s.figure.feet[2] - s.figure.feet[3])).toBeLessThan(0.03);
+  // Across the slope: uphill is yaw -0.31, so facing a quarter turn from it puts one foot uphill.
+  const across = -0.31 + Math.PI / 2;
+  await checkpoint(page, { at: [-26, 32, across], camYaw: across + Math.PI / 2 });
+  s = await step(page, 40);
+  expect(s.figure.pose).toBe('idle');
+  expect(s.figure.plantOn).toBeGreaterThan(0.95);
+  const [gl, gr, dl, dr] = s.figure.feet;
+  console.log(`slope: ankles ${gl}, ${gr} m over their ground (flat ${flat.toFixed(3)}); ground under them ${dl}, ${dr} against the feet origin`);
+  // The slope is real: the two feet's ground differs by several centimetres.
+  expect(Math.abs(dl - dr)).toBeGreaterThan(0.06);
+  // And each ankle stands over its own ground as it does on the flat.
+  expect(Math.abs(gl - gr)).toBeLessThan(0.025);
+  expect(Math.abs(gl - flat)).toBeLessThan(0.04);
+  expect(Math.abs(gr - flat)).toBeLessThan(0.04);
+  await shot('11-slope-feet');
+  // From behind the player, the slope runs across the frame: one knee bent, the other straight.
+  await checkpoint(page, { at: [-26, 32, across], camYaw: across + Math.PI });
+  s = await step(page, 40);
+  expect(Math.abs(s.figure.feet[0] - s.figure.feet[1])).toBeLessThan(0.025);
+  await shot('11b-slope-feet-behind');
+  // Walk across the slope and stop: the feet settle on it again.
+  s = await hold(page, ['KeyA'], 20);
+  s = await step(page, 40);
+  expect(s.figure.pose).toBe('idle');
+  const [hl, hr] = s.figure.feet;
+  console.log(`after a walk across the slope: ankles ${hl}, ${hr} m over their ground`);
+  expect(Math.abs(hl - hr)).toBeLessThan(0.025);
+  await shot('12-slope-after-walk');
   expect(errors).toEqual([]);
 });
