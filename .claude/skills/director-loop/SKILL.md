@@ -28,6 +28,9 @@ growing wider before it is good. You propose; the owner decides.
 - **Prune:** propose closing stale or superseded issues with a comment; never close approved ones.
 - **Assets:** if a unit needs music or art that agents cannot make well, file it with
   `/asset-request`. Never block other work on it.
+- **Character and place sheets** (#34, new places): picture options with `/concept` (local
+  images only) and write the sheet in `design/` that the maker builds from; the owner accepts
+  sheets into canon.
 
 ## 3. Weekly: holistic critique
 

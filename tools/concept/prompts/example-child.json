@@ -1,0 +1,7 @@
+{
+  "name": "example-child",
+  "prompt": "concept art character sheet, full body, front view, a child deckhand from a small fishing harbour, proportioned like a carved wooden toy: head a third of total height, oversized hands, short sturdy legs, simple friendly face, knitted cap, oversized oilskin coat with rolled cuffs, coil of rope over one shoulder, flat muted colours, plain light grey background, clean readable silhouette",
+  "seeds": [101, 202],
+  "width": 768,
+  "height": 1024
+}

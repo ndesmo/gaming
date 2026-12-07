@@ -67,6 +67,7 @@ Doing any of this is the whole pass. Go to step 4.
 - **art / audio:** follow `design/ART_DIRECTION.md` or `AUDIO_DIRECTION.md`; palette colours
   come from `src/render/palette.ts`; placeholder audio is labelled placeholder. Meshes, rigs and
   animation: follow `/model` (scripted, windowless Blender through `python tools/blender.py`).
+  Before modelling a person or a large prop, picture it with `/concept` and write its sheet.
 
 ## 4. End the pass
 
