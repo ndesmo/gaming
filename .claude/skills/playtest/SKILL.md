@@ -13,6 +13,14 @@ description: How to play the game as an agent - launch it, drive it with real ke
   `checkpoint` only sets up a documented start.
 - `npm run capture [-- --views a,b --out <dir>]`: reference views and a contact sheet
   (`tools/capture.mjs`). Look at every image yourself before describing it.
+- Each worktree builds and serves on its own ports (`tools/port.mjs`), and both tools fail if the
+  server does not serve this worktree's fresh build (its `version.txt` stamp). If the port is
+  taken, stop that server; do not work around it with a private config. Playtests build into
+  `dist-test` and each capture into its own directory under `dist-capture`, so a capture may run
+  beside a playtest in one worktree; two playtests at once may not, and two captures at once fail
+  (they share a port). `STUDIO_REUSE_SERVER=1` reuses only a `vite preview` of a fresh
+  `npm run build:test`: `npm run dev` serves no stamp, so it is always refused. That variable is
+  for playtests only; a capture reuses a server with `--reuse --dist <the dir it serves>`.
 - `__game.state()` is the full JSON state; `__game.events()` the event log with ticks
   (`briar-telegraph`, `player-hurt`, `flag`, ...). 60 ticks = 1 second.
 

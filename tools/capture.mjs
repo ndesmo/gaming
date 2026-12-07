@@ -9,13 +9,23 @@
  *   npm run capture -- --quality low      # the low-quality renderer
  *   STUDIO_GPU=1 npm run capture          # real GPU (desktop session), else SwiftShader
  *
+ * Each worktree captures on its own port (tools/port.mjs). The run always builds and starts its own
+ * server, refuses a port something else already answers on (pass `--reuse` to accept a server
+ * you started yourself), checks the served build stamp against its own build, stops the server
+ * even when a view throws, and records the stamp (commit, +dirty, nonce) in captures.json (#70).
+ * Each run builds into its own directory under dist-capture/ (never the playtests' dist-test), so
+ * a capture can run beside a playtest, and two captures started at once in one worktree cannot
+ * share a build: the one that loses the port fails on the stamp instead of shooting the other's.
+ *
  * Views are checkpoints, not gameplay: they teleport and aim the camera. Gameplay evidence comes
  * from playtests with real input (tests/playtest/).
  */
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { assertServesBuild, REPO_ROOT, worktreePort } from './port.mjs';
 
 // name: [x, z, playerYaw, cameraYaw, cameraPitch, flags]
 export const VIEWS = {
@@ -29,39 +39,117 @@ export const VIEWS = {
   secret: [-52, -27, 0.8, 0.8, 0.3, []],
 };
 
-const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => (a.startsWith('--') ? [...acc, [a.slice(2), arr[i + 1]]] : acc), []));
+const FLAGS = new Set(['reuse']); // flags that take no value
+const OPTIONS = new Set(['views', 'out', 'port', 'quality', 'dist']);
+const args = {};
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i], name = a.slice(2), next = process.argv[i + 1];
+  if (!a.startsWith('--') || !(FLAGS.has(name) || OPTIONS.has(name))) usage(`unknown argument ${a}`);
+  if (FLAGS.has(name)) { args[name] = true; continue; }
+  if (next === undefined || next.startsWith('--')) usage(`${a} needs a value`);
+  args[name] = next; i++;
+}
+// `--reuse` checks a server you started against a build you name; a run that builds names its own.
+if (args.reuse && !args.dist) usage('--reuse needs --dist <dir>: the build your server serves');
+if (args.dist && !args.reuse) usage('--dist only goes with --reuse: a run that builds uses its own directory');
+function usage(why) {
+  console.error(`${why}
+usage: capture.mjs [--views a,b] [--out dir] [--port n] [--quality low] [--reuse] [--dist dir]`);
+  process.exit(2);
+}
 const views = (args.views ? args.views.split(',') : Object.keys(VIEWS));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const out = resolve(args.out ?? join('.captures', stamp));
-const port = Number(args.port ?? 4175);
-const url = `http://localhost:${port}/?test=1${args.quality === 'low' ? '&quality=low' : ''}`;
+const port = Number(args.port ?? worktreePort() + 1);
+const origin = `http://localhost:${port}`;
+const url = `${origin}/?test=1${args.quality === 'low' ? '&quality=low' : ''}`;
 const gpu = process.env.STUDIO_GPU === '1';
+// Each run builds into its own directory, removed afterwards: not the playtests' dist-test (a
+// capture beside a playtest cannot rebuild its build under it), and not another capture's (two at
+// once in one worktree get different stamps, so the stamp check tells their servers apart).
+// `--dist` names the build whose stamp a `--reuse` server must serve.
+const runDist = args.reuse ? null : resolve(REPO_ROOT, 'dist-capture', randomUUID());
+const dist = runDist ?? resolve(REPO_ROOT, args.dist);
+// Vite runs under this node, without a shell: no shell splits a path with a space in it (#202).
+const vite = (...a) => spawn(process.execPath, [join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), ...a],
+  { cwd: REPO_ROOT, stdio: a[0] === 'build' ? 'inherit' : 'ignore' });
 
+/** Whether anything answers on the port, on either loopback: `localhost` may resolve to only one. */
 async function up() {
-  try { return (await fetch(`http://localhost:${port}`)).ok; } catch { return false; }
+  const hosts = ['localhost', '127.0.0.1', '[::1]'];
+  const answers = await Promise.all(hosts.map(async (h) => {
+    try { await fetch(`http://${h}:${port}/`); return true; } catch { return false; }
+  }));
+  return answers.some(Boolean);
 }
 
-/** Stop the preview server and its children (on Windows, kill() would stop only the shell). */
-function stopServer(child) {
-  if (!child) return;
-  if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill();
+/** Stop the preview server and its children (on Windows, kill() would stop only the shell), and wait. */
+async function stopServer(child) {
+  if (!child || child.exitCode !== null) return;
+  const gone = new Promise((r) => child.once('exit', r));
+  if (process.platform === 'win32') {
+    const k = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    // A taskkill that cannot start must not crash the cleanup; the wait below is bounded either way.
+    await Promise.race([new Promise((r) => { k.once('exit', r); k.once('error', r); }), new Promise((r) => setTimeout(r, 5000))]);
+  } else child.kill();
+  await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
+}
+
+/** Stop our server and remove our build, once, from `finally` or from an interrupt. */
+let server = null;
+let cleaned = null;
+function cleanup() {
+  cleaned ??= (async () => {
+    await stopServer(server);
+    // A held file handle must not turn a finished capture into a failure (critic, #202).
+    if (runDist) {
+      try { rmSync(runDist, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.warn(`could not remove ${runDist}: ${e.message}`); }
+      try { rmdirSync(dirname(runDist)); } catch { /* other runs still hold builds there */ }
+    }
+  })();
+  return cleaned;
+}
+// Ctrl-C or a supervisor's kill skips `finally`: without this the detached preview keeps the port
+// and every later capture in this worktree is refused (#70).
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.once(sig, () => { cleanup().finally(() => process.exit(130)); });
 }
 
 async function main() {
+  const reuse = args.reuse === true;
+  if (await up() && !reuse) throw new Error(`${origin} already answers: not this run's server. Stop it, or pass --port (or --reuse for a server you started).`);
   mkdirSync(out, { recursive: true });
-  let server = null;
-  if (!(await up())) {
-    const shell = process.platform === 'win32';
-    const build = spawn('npm', ['run', 'build:test'], { stdio: 'inherit', shell });
-    await new Promise((r, j) => build.on('exit', (c) => (c ? j(new Error('build failed')) : r())));
-    server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-test', '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell });
-    for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+  try {
+    if (!reuse) {
+      const build = vite('build', '--mode', 'test', '--outDir', dist);
+      await new Promise((r, j) => build.on('exit', (c) => (c ? j(new Error('build failed')) : r())));
+      server = vite('preview', '--outDir', dist, '--port', String(port), '--strictPort', '--bypass-lock');
+      for (let i = 0; i < 60 && server.exitCode === null && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+      // Our server exiting means it did not get the port: whatever answers there is not ours.
+      if (server.exitCode !== null) throw new Error(`the preview server for ${dist} exited (${server.exitCode}): ${origin} is taken`);
+      if (!(await up())) throw new Error(`the preview server for ${dist} did not start on ${origin} within 30 s`);
+    }
+    const build = await assertServesBuild(origin, dist);
+    console.log(`capturing build ${build} from ${origin}`);
+    await shoot(build);
+  } finally {
+    await cleanup();
   }
+}
+
+async function shoot(build) {
   const browser = await chromium.launch({
     headless: !gpu,
     args: gpu ? ['--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
+  try {
+    await shootWith(browser, build);
+  } finally {
+    await browser.close();
+  }
+}
+
+async function shootWith(browser, build) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -94,9 +182,7 @@ async function main() {
   const sp = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   await sp.goto(`file://${join(out, 'sheet.html').replace(/\\/g, '/')}`);
   await sp.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
-  writeFileSync(join(out, 'captures.json'), JSON.stringify({ url, gpu, views: shots, errors }, null, 2));
-  await browser.close();
-  stopServer(server);
+  writeFileSync(join(out, 'captures.json'), JSON.stringify({ url, build, gpu, views: shots, errors }, null, 2));
   if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exitCode = 1; }
   console.log(`contact sheet: ${join(out, 'sheet.png')}`);
 }
