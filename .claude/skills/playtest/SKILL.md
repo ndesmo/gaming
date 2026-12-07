@@ -13,6 +13,9 @@ description: How to play the game as an agent - launch it, drive it with real ke
   `checkpoint` only sets up a documented start.
 - `npm run capture [-- --views a,b --out <dir>]`: reference views and a contact sheet
   (`tools/capture.mjs`). Look at every image yourself before describing it.
+- Each worktree builds and serves on its own ports (`tools/port.mjs`), and both tools fail if the
+  server does not serve this worktree's fresh build (its `version.txt` stamp). If the port is
+  taken, stop that server; do not work around it with a private config.
 - `__game.state()` is the full JSON state; `__game.events()` the event log with ticks
   (`briar-telegraph`, `player-hurt`, `flag`, ...). 60 ticks = 1 second.
 

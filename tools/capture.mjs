@@ -9,6 +9,11 @@
  *   npm run capture -- --quality low      # the low-quality renderer
  *   STUDIO_GPU=1 npm run capture          # real GPU (desktop session), else SwiftShader
  *
+ * Each worktree captures on its own port (tools/port.mjs). The run always builds and starts its own
+ * server, refuses a port something else already answers on (pass `--reuse` to accept a server
+ * you started yourself), checks the served build stamp against dist-test, stops the server even
+ * when a view throws, and records the stamp (commit, +dirty, nonce) in captures.json (#70).
+ *
  * Views are checkpoints, not gameplay: they teleport and aim the camera. Gameplay evidence comes
  * from playtests with real input (tests/playtest/).
  */
@@ -16,6 +21,7 @@ import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { assertServesBuild, worktreePort } from './port.mjs';
 
 // name: [x, z, playerYaw, cameraYaw, cameraPitch, flags]
 export const VIEWS = {
@@ -29,35 +35,52 @@ export const VIEWS = {
   secret: [-52, -27, 0.8, 0.8, 0.3, []],
 };
 
-const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => (a.startsWith('--') ? [...acc, [a.slice(2), arr[i + 1]]] : acc), []));
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => (a.startsWith('--') ? [...acc, [a.slice(2), arr[i + 1]?.startsWith('--') ? true : arr[i + 1] ?? true]] : acc), []));
 const views = (args.views ? args.views.split(',') : Object.keys(VIEWS));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const out = resolve(args.out ?? join('.captures', stamp));
-const port = Number(args.port ?? 4175);
-const url = `http://localhost:${port}/?test=1${args.quality === 'low' ? '&quality=low' : ''}`;
+const port = Number(args.port ?? worktreePort() + 1);
+const origin = `http://localhost:${port}`;
+const url = `${origin}/?test=1${args.quality === 'low' ? '&quality=low' : ''}`;
 const gpu = process.env.STUDIO_GPU === '1';
 
 async function up() {
-  try { return (await fetch(`http://localhost:${port}`)).ok; } catch { return false; }
+  try { return (await fetch(origin)).ok; } catch { return false; }
 }
 
-/** Stop the preview server and its children (on Windows, kill() would stop only the shell). */
-function stopServer(child) {
-  if (!child) return;
-  if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill();
+/** Stop the preview server and its children (on Windows, kill() would stop only the shell), and wait. */
+async function stopServer(child) {
+  if (!child || child.exitCode !== null) return;
+  const gone = new Promise((r) => child.once('exit', r));
+  if (process.platform === 'win32') {
+    const k = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    await new Promise((r) => k.once('exit', r));
+  } else child.kill();
+  await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
 }
 
 async function main() {
   mkdirSync(out, { recursive: true });
+  const reuse = args.reuse === true;
+  if (await up() && !reuse) throw new Error(`${origin} already answers: not this run's server. Stop it, or pass --port (or --reuse for a server you started).`);
   let server = null;
-  if (!(await up())) {
-    const shell = process.platform === 'win32';
-    const build = spawn('npm', ['run', 'build:test'], { stdio: 'inherit', shell });
-    await new Promise((r, j) => build.on('exit', (c) => (c ? j(new Error('build failed')) : r())));
-    server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-test', '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell });
-    for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+  try {
+    if (!reuse) {
+      const shell = process.platform === 'win32';
+      const build = spawn('npm', ['run', 'build:test'], { stdio: 'inherit', shell });
+      await new Promise((r, j) => build.on('exit', (c) => (c ? j(new Error('build failed')) : r())));
+      server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-test', '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell });
+      for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+    }
+    const build = await assertServesBuild(origin, 'dist-test');
+    console.log(`capturing build ${build} from ${origin}`);
+    await shoot(build);
+  } finally {
+    await stopServer(server);
   }
+}
+
+async function shoot(build) {
   const browser = await chromium.launch({
     headless: !gpu,
     args: gpu ? ['--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
@@ -94,9 +117,8 @@ async function main() {
   const sp = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   await sp.goto(`file://${join(out, 'sheet.html').replace(/\\/g, '/')}`);
   await sp.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
-  writeFileSync(join(out, 'captures.json'), JSON.stringify({ url, gpu, views: shots, errors }, null, 2));
+  writeFileSync(join(out, 'captures.json'), JSON.stringify({ url, build, gpu, views: shots, errors }, null, 2));
   await browser.close();
-  stopServer(server);
   if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exitCode = 1; }
   console.log(`contact sheet: ${join(out, 'sheet.png')}`);
 }

@@ -1,0 +1,63 @@
+/**
+ * Ports and build stamps that keep worktrees apart (#70).
+ *
+ * Several role worktrees build and serve the game on one machine. With one fixed port, a run
+ * could find another worktree's `vite preview` already answering and test that build instead of
+ * its own. Each worktree now gets its own pair of ports, derived from its path: playtests use
+ * the even one, captures the odd one. `STUDIO_PORT` overrides the playtest port (capture uses
+ * the next one).
+ *
+ * Every build also writes `version.txt` (see vite.config.ts): the commit, `+dirty` when the
+ * working tree had changes, and a nonce unique to that build. A run compares the served stamp
+ * with the one on disk, so a stale or foreign server is caught instead of trusted.
+ */
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+export const PORT_BASE = 4200;
+export const PORT_PAIRS = 400; // ports 4200-4999
+/** A build stamp: `<sha>[+dirty] <uuid>` (vite.config.ts). */
+export const STAMP = /^\S+ [0-9a-f-]{36}$/;
+
+/** FNV-1a, 32-bit: a stable hash of a string. */
+export function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/** The playtest port for a worktree root: even, in [PORT_BASE, PORT_BASE + 2 * PORT_PAIRS). */
+export function worktreePort(root = process.cwd(), env = process.env) {
+  if (env.STUDIO_PORT) return Number(env.STUDIO_PORT);
+  const key = resolve(root).replace(/\\/g, '/').toLowerCase();
+  return PORT_BASE + 2 * (fnv1a(key) % PORT_PAIRS);
+}
+
+/** The build stamp written into `outDir`, or null when there is none. */
+export function diskStamp(outDir) {
+  try { return readFileSync(join(outDir, 'version.txt'), 'utf8').trim(); } catch { return null; }
+}
+
+/** The build stamp a server at `origin` serves, or null when it serves none. */
+export async function servedStamp(origin) {
+  try {
+    const r = await fetch(`${origin}/version.txt`, { cache: 'no-store' });
+    // vite preview answers a missing file with index.html: only a stamp-shaped body counts.
+    const text = r.ok ? (await r.text()).trim() : '';
+    return STAMP.test(text) ? text : null;
+  } catch { return null; }
+}
+
+/** Throws unless the server at `origin` serves exactly the build in `outDir`. */
+export async function assertServesBuild(origin, outDir) {
+  const want = diskStamp(outDir), got = await servedStamp(origin);
+  if (!want || want !== got) {
+    throw new Error(`${origin} is not serving this worktree's build in ${outDir}: ` +
+      `expected stamp ${JSON.stringify(want)}, served ${JSON.stringify(got)}. ` +
+      'Another server may hold the port; stop it, or set STUDIO_PORT.');
+  }
+  return want;
+}
