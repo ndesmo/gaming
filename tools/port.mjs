@@ -12,7 +12,11 @@
  * with the one on disk, so a stale or foreign server is caught instead of trusted.
  */
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** The worktree root (this file's parent's parent), whatever directory a command runs from. */
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const PORT_BASE = 4200;
 export const PORT_PAIRS = 400; // ports 4200-4999
@@ -30,7 +34,7 @@ export function fnv1a(s) {
 }
 
 /** The playtest port for a worktree root: even, in [PORT_BASE, PORT_BASE + 2 * PORT_PAIRS). */
-export function worktreePort(root = process.cwd(), env = process.env) {
+export function worktreePort(root = REPO_ROOT, env = process.env) {
   if (env.STUDIO_PORT) return Number(env.STUDIO_PORT);
   const key = resolve(root).replace(/\\/g, '/').toLowerCase();
   return PORT_BASE + 2 * (fnv1a(key) % PORT_PAIRS);
@@ -57,7 +61,8 @@ export async function assertServesBuild(origin, outDir) {
   if (!want || want !== got) {
     throw new Error(`${origin} is not serving this worktree's build in ${outDir}: ` +
       `expected stamp ${JSON.stringify(want)}, served ${JSON.stringify(got)}. ` +
-      'Another server may hold the port; stop it, or set STUDIO_PORT.');
+      "Another server may hold the port; stop it, or set STUDIO_PORT. If it is another worktree's " +
+      'server, the two paths hash to the same port: give one of them STUDIO_PORT.');
   }
   return want;
 }

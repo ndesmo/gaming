@@ -21,7 +21,7 @@ import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { assertServesBuild, worktreePort } from './port.mjs';
+import { assertServesBuild, REPO_ROOT, worktreePort } from './port.mjs';
 
 // name: [x, z, playerYaw, cameraYaw, cameraPitch, flags]
 export const VIEWS = {
@@ -35,7 +35,21 @@ export const VIEWS = {
   secret: [-52, -27, 0.8, 0.8, 0.3, []],
 };
 
-const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => (a.startsWith('--') ? [...acc, [a.slice(2), arr[i + 1]?.startsWith('--') ? true : arr[i + 1] ?? true]] : acc), []));
+const FLAGS = new Set(['reuse']); // flags that take no value
+const OPTIONS = new Set(['views', 'out', 'port', 'quality']);
+const args = {};
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i], name = a.slice(2), next = process.argv[i + 1];
+  if (!a.startsWith('--') || !(FLAGS.has(name) || OPTIONS.has(name))) usage(`unknown argument ${a}`);
+  if (FLAGS.has(name)) { args[name] = true; continue; }
+  if (next === undefined || next.startsWith('--')) usage(`${a} needs a value`);
+  args[name] = next; i++;
+}
+function usage(why) {
+  console.error(`${why}
+usage: capture.mjs [--views a,b] [--out dir] [--port n] [--quality low] [--reuse]`);
+  process.exit(2);
+}
 const views = (args.views ? args.views.split(',') : Object.keys(VIEWS));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const out = resolve(args.out ?? join('.captures', stamp));
@@ -44,8 +58,13 @@ const origin = `http://localhost:${port}`;
 const url = `${origin}/?test=1${args.quality === 'low' ? '&quality=low' : ''}`;
 const gpu = process.env.STUDIO_GPU === '1';
 
+/** Whether anything answers on the port, on either loopback: `localhost` may resolve to only one. */
 async function up() {
-  try { return (await fetch(origin)).ok; } catch { return false; }
+  const hosts = ['localhost', '127.0.0.1', '[::1]'];
+  const answers = await Promise.all(hosts.map(async (h) => {
+    try { await fetch(`http://${h}:${port}/`); return true; } catch { return false; }
+  }));
+  return answers.some(Boolean);
 }
 
 /** Stop the preview server and its children (on Windows, kill() would stop only the shell), and wait. */
@@ -67,12 +86,12 @@ async function main() {
   try {
     if (!reuse) {
       const shell = process.platform === 'win32';
-      const build = spawn('npm', ['run', 'build:test'], { stdio: 'inherit', shell });
+      const build = spawn('npm', ['run', 'build:test'], { stdio: 'inherit', shell, cwd: REPO_ROOT });
       await new Promise((r, j) => build.on('exit', (c) => (c ? j(new Error('build failed')) : r())));
-      server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-test', '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell });
+      server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-test', '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell, cwd: REPO_ROOT });
       for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
     }
-    const build = await assertServesBuild(origin, 'dist-test');
+    const build = await assertServesBuild(origin, join(REPO_ROOT, 'dist-test'));
     console.log(`capturing build ${build} from ${origin}`);
     await shoot(build);
   } finally {
@@ -85,6 +104,14 @@ async function shoot(build) {
     headless: !gpu,
     args: gpu ? ['--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
+  try {
+    await shootWith(browser, build);
+  } finally {
+    await browser.close();
+  }
+}
+
+async function shootWith(browser, build) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -118,7 +145,6 @@ async function shoot(build) {
   await sp.goto(`file://${join(out, 'sheet.html').replace(/\\/g, '/')}`);
   await sp.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
   writeFileSync(join(out, 'captures.json'), JSON.stringify({ url, build, gpu, views: shots, errors }, null, 2));
-  await browser.close();
   if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exitCode = 1; }
   console.log(`contact sheet: ${join(out, 'sheet.png')}`);
 }

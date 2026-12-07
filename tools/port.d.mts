@@ -1,3 +1,4 @@
+export const REPO_ROOT: string;
 export const PORT_BASE: number;
 export const PORT_PAIRS: number;
 export function fnv1a(s: string): number;
