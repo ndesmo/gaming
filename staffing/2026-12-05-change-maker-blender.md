@@ -1,6 +1,6 @@
 # Role change: maker
 
-**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-19 · **Outcome:** pending
+**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-09 · **Outcome:** pending
 
 ## Gap
 
@@ -104,7 +104,7 @@ seconds, within the maker's $30 daily cap. Estimate: +$1–3 a day while the cha
 
 ## How we'll know it worked
 
-By 2026-12-19:
+By the review date:
 - #32's first PR lands with the rig and clips registered, produced through `tools/blender.py`,
   with turntable evidence.
 - At least one character or body mesh reaches the game through a committed script. Its PR needs
