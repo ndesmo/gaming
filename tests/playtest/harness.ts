@@ -35,12 +35,12 @@ export async function begin(page: Page): Promise<Snapshot> {
 }
 
 /** Checkpoint: flags as if earlier events happened, the player placed, the camera aimed. */
-export async function checkpoint(page: Page, cp: { flags?: string[]; at?: [number, number, number?]; camYaw?: number }): Promise<void> {
+export async function checkpoint(page: Page, cp: { flags?: string[]; at?: [number, number, number?]; camYaw?: number; camPitch?: number }): Promise<void> {
   await page.evaluate((c) => {
     const g = (window as any).__game;
     if (c.flags) g.setFlags(c.flags);
     if (c.at) g.teleport(c.at[0], c.at[1], c.at[2]);
-    if (c.camYaw !== undefined) g.setCamera(c.camYaw);
+    if (c.camYaw !== undefined) g.setCamera(c.camYaw, c.camPitch);
   }, cp);
   await step(page, 2);
 }

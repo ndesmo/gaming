@@ -283,8 +283,9 @@ describe('hitstop', () => {
         expect(p.receiveHit(0, 1, 1), `raise ${presses + 1}`).toBe('blocked');
       }
     });
-    it('a guard held through a dodge comes back up blocking, not parrying', () => {
-      const p = fresh();
+    it('a guard held through a dodge comes back up blocking, not parrying, and not reported early', () => {
+      const seen: boolean[] = [];
+      const p = new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: (_parry: boolean, early: boolean) => { seen.push(early); }, warded: noop3, down: noop3 });
       run(p, false, 30);
       run(p, true, 20); // a rested raise, its window long spent
       p.update(1 / 60, frame(true, { dodge: true }), 0, false);
@@ -294,6 +295,8 @@ describe('hitstop', () => {
       run(p, true, 2);
       expect(p.guarding).toBe(true);
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      // The key was never let go: no lockout happened, so the dull cue must not play (critic, #197).
+      expect(seen).toEqual([false]);
     });
     it('a rested press made during a dodge parries once the guard comes up', () => {
       const p = fresh();

@@ -80,6 +80,13 @@ export class Player {
   private guardKeyHeld = false;
   /** Whether the last guard key press may still open a parry window (spent by the raise it causes). */
   private pressArmed = false;
+  /** Whether the last guard key press came too soon after a release (spent with `pressArmed`). */
+  private pressLockedOut = false;
+  /**
+   * Whether the current raise came from a press the re-arm lockout refused. Not the same as
+   * `!parryArmed`: a guard held through a dodge comes back up unarmed but was never locked out.
+   */
+  private raiseLockedOut = false;
   lockTargetYaw: number | null = null;
   private buffered: { action: 'attack' | 'dodge'; age: number } | null = null;
   private hitThisSwing = false;
@@ -129,7 +136,10 @@ export class Player {
    * must not spend the press, so the window opens when the guard comes back up after the move.
    */
   private keepSameTickPress(wasGuarding: boolean) {
-    if (this.guarding && !wasGuarding) this.pressArmed = this.parryArmed;
+    if (this.guarding && !wasGuarding) {
+      this.pressArmed = this.parryArmed;
+      this.pressLockedOut = this.raiseLockedOut;
+    }
   }
 
   private enter(state: PlayerState) {
@@ -154,6 +164,7 @@ export class Player {
     if (input.held.guard) {
       if (!this.guardKeyHeld) {
         this.pressArmed = this.guardDownFor >= TUNING.parryRearm;
+        this.pressLockedOut = !this.pressArmed;
         this.parriedThisRaise = false;
       }
     } else {
@@ -166,7 +177,9 @@ export class Player {
     if (this.guarding) {
       if (!wasGuarding) {
         this.parryArmed = this.pressArmed;
+        this.raiseLockedOut = this.pressLockedOut;
         this.pressArmed = false;
+        this.pressLockedOut = false;
         this.guardHeldFor = 0;
       }
       this.guardHeldFor += dt;
@@ -293,7 +306,7 @@ export class Player {
       const parry = this.parryArmed && this.guardHeldFor <= TUNING.parryWindow;
       if (parry) this.parriedThisRaise = true;
       took(parry ? 'parried' : 'blocked');
-      this.events.blocked(parry, !parry && this.guardHeldFor <= TUNING.parryWindow);
+      this.events.blocked(parry, !parry && this.raiseLockedOut && this.guardHeldFor <= TUNING.parryWindow);
       const away = Math.hypot(this.x - fx, this.z - fz) || 1;
       this.vx = ((this.x - fx) / away) * (parry ? 1.5 : 3.5);
       this.vz = ((this.z - fz) / away) * (parry ? 1.5 : 3.5);
