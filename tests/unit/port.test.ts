@@ -11,6 +11,8 @@ describe('worktreePort', () => {
     expect(a).toBeLessThan(PORT_BASE + 2 * PORT_PAIRS);
   });
 
+  // This pins one layout (this machine's C:/gw/<role>), not anyone else's: for 7 worktrees over
+  // 400 pairs a collision is about 5% likely, and STUDIO_PORT is the way out (critic, #202).
   it('gives the studio role worktrees different ports', () => {
     const roles = ['maker', 'critic', 'playtester', 'director', 'dreamer', 'talent', 'main'];
     const ports = new Set(roles.map((r) => worktreePort(`C:/gw/${r}`, {})));
@@ -19,6 +21,13 @@ describe('worktreePort', () => {
 
   it('obeys STUDIO_PORT', () => {
     expect(worktreePort('C:/gw/maker', { STUDIO_PORT: '4321' })).toBe(4321);
+  });
+
+  it('refuses a STUDIO_PORT that is not a port with a free one after it', () => {
+    for (const bad of ['abc', '0', '65535', '4321.5', '-1']) {
+      expect(() => worktreePort('C:/gw/maker', { STUDIO_PORT: bad })).toThrow(/STUDIO_PORT/);
+    }
+    expect(worktreePort('C:/gw/maker', { STUDIO_PORT: '65534' })).toBe(65534);
   });
 });
 

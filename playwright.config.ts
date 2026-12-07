@@ -11,8 +11,9 @@ const glArgs = gpu
   : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 // Each worktree serves on its own port (tools/port.mjs, #70), and never reuses a server it did not
-// start unless STUDIO_REUSE_SERVER=1 (a person iterating locally). The global setup then checks
-// that the server serves this worktree's fresh build (its version.txt stamp).
+// start unless STUDIO_REUSE_SERVER=1. The global setup then checks that the server serves this
+// worktree's fresh build (its version.txt stamp), which only a build writes: so the reused server
+// must be a `vite preview --outDir dist-test` of a fresh `npm run build:test`, never `npm run dev`.
 const port = worktreePort();
 const origin = `http://localhost:${port}`;
 

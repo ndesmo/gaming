@@ -52,7 +52,7 @@ NEVER_EXT = {".log", ".pyc", ".pyo", ".o", ".obj", ".exe", ".dll", ".so", ".dyli
              ".wav", ".aiff", ".flac", ".psd", ".mov", ".mp4", ".avi", ".zip", ".7z", ".rar"}
 NEVER_DIR = re.compile(r"(?i)^(tmp|temp)([_-].*)?$|^__pycache__$|^\.ipynb_checkpoints$")
 # Build output and test artefacts: never committed anyway (gitignored).
-EXEMPT = ("node_modules/", "dist/", "dist-test/", "test-results/", "playwright-report/",
+EXEMPT = ("node_modules/", "dist/", "dist-test/", "dist-capture/", "test-results/", "playwright-report/",
           ".captures/")
 
 

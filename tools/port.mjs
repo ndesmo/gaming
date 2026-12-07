@@ -35,7 +35,14 @@ export function fnv1a(s) {
 
 /** The playtest port for a worktree root: even, in [PORT_BASE, PORT_BASE + 2 * PORT_PAIRS). */
 export function worktreePort(root = REPO_ROOT, env = process.env) {
-  if (env.STUDIO_PORT) return Number(env.STUDIO_PORT);
+  if (env.STUDIO_PORT) {
+    // Capture uses the next port, so the playtest port may be at most 65534.
+    const p = Number(env.STUDIO_PORT);
+    if (!/^\d+$/.test(env.STUDIO_PORT.trim()) || p < 1 || p > 65534) {
+      throw new Error(`STUDIO_PORT must be a whole number from 1 to 65534, not ${JSON.stringify(env.STUDIO_PORT)}`);
+    }
+    return p;
+  }
   const key = resolve(root).replace(/\\/g, '/').toLowerCase();
   return PORT_BASE + 2 * (fnv1a(key) % PORT_PAIRS);
 }
