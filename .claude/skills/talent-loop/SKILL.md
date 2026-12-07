@@ -30,9 +30,9 @@ Then the cases already decided:
   `staffing/README.md`, "Judging a case"): one PR per review, on `staff/<me-lower>/review-<slug>`.
   Judge it by the case's own "How we'll know it worked", from evidence, not by whether you
   wanted it. A case that did not work is a useful result, not a failure to hide. Judge on the
-  first pass the evidence allows (`staffing/README.md`, "Judge at once"): three passes of the
-  changed role that produced work under it, or the same failure again. Not enough yet? Leave it
-  pending and open nothing for it.
+  first piece of work the changed role produced under it (`staffing/README.md`, "Judge at
+  once"); no minimum count, no timer. Not built yet? Name it and its implementation issue in your
+  final message as waiting on the owner; never set or quote a date for it.
 - For each case **merged** into `staffing/` that has no implementation issue yet, file one:
   title `Staffing: implement <case title>`, labels `proposal`, `governance`, `tooling`, body
   linking the case and listing its "How it would be built". The owner approves it; the maker
