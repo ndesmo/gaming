@@ -4,6 +4,7 @@
  * whether they are fun (QUALITY.md, "What automated tests cannot establish").
  */
 import { test, expect, type Page } from '@playwright/test';
+import { BRIAR } from '../../src/game/briar';
 import { begin, checkpoint, events, face, fight, hold, keysToward, open, readDialogue, route, state, step, tap, walkTo } from './harness';
 
 const TICK_HZ = 60;
@@ -106,31 +107,53 @@ for (const [down, up] of [[5, 5], [15, 10]] as const) {
     await begin(page);
     await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
     await face(page, 3, 10);
-    // Tap guard until a blow has been blocked and at least two have reached the player.
+    // Tap guard until at least two blows have been blocked.
     const taken = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)).map((e) => e.type));
     // Spend the fresh (rested) raise at once, before the briar is in reach, so every later raise is a tap.
     await page.keyboard.down('ShiftLeft');
     await step(page, 1);
     let got: string[] = [];
     let seen = 0;
-    for (let i = 0; i < 200 && !(got.length >= 2 && got.includes('block')) && !got.includes('parry'); i++) {
-      await page.keyboard.up('ShiftLeft');
-      // Turn to each briar as it winds up (inside the down time: face() takes 4 ticks), so its blow meets the guard arc.
+    for (let i = 0; i < 200 && got.filter((t) => t === 'block').length < 2 && !got.includes('parry'); i++) {
       const tele = (await events(page)).filter((e) => e.type === 'briar-telegraph');
       if (tele.length > seen) {
+        // A briar is winding up. Keep tapping, but land one tap's press just as its lunge starts, the
+        // moment that parried before #75: lower the guard and turn to the briar, tap again if the
+        // release would otherwise run past `down` ticks, then press and hold through the lunge.
+        // Every release lasts at most `down` ticks (under the 0.3 s rest), so the blow must be
+        // blocked, not parried.
         seen = tele.length;
-        const b = (await state(page)).enemies.find((e: any) => e.id === tele[tele.length - 1].data.id);
-        // Shorten this down spell by a different amount each blow, so the cadence's phase against the
-        // briar's fixed wind-up drifts and some blow meets a raised guard (the down spell only shrinks).
-        if (b) { await face(page, b.x, b.z); await step(page, Math.max(1, down - 4 - ((seen * 4) % Math.max(1, down - 4)))); } else await step(page, down);
-      } else await step(page, down);
+        const t = tele[tele.length - 1];
+        const pressAt = t.tick + Math.round(BRIAR.telegraph * 60) - 1;
+        await page.keyboard.up('ShiftLeft');
+        const released = (await state(page)).tick;
+        // Turn to it (a briar behind the player takes more than one short turn).
+        for (let k = 0; k < 3; k++) {
+          const z = await state(page);
+          const b = z.enemies.find((e: any) => e.id === t.data.id);
+          if (!b) break;
+          const off = Math.atan2(b.x - z.player.x, b.z - z.player.z) - z.player.yaw;
+          if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.5) break;
+          await face(page, b.x, b.z);
+        }
+        if (pressAt - down > released) {
+          await page.keyboard.down('ShiftLeft');
+          await step(page, Math.max(1, pressAt - down - (await state(page)).tick));
+          await page.keyboard.up('ShiftLeft');
+        }
+        await step(page, Math.max(1, pressAt - (await state(page)).tick));
+        await page.keyboard.down('ShiftLeft');
+        await step(page, Math.round(BRIAR.lunge * 60) + 2);
+      } else {
+        await page.keyboard.up('ShiftLeft');
+        await step(page, down);
+      }
       await page.keyboard.down('ShiftLeft');
       await step(page, up);
       got = await taken();
     }
     await page.keyboard.up('ShiftLeft');
-    expect(got.length).toBeGreaterThanOrEqual(2);
-    expect(got, `events: ${got.join(',')}`).toContain('block');
+    expect(got.filter((t) => t === 'block').length, `events: ${got.join(',')}`).toBeGreaterThanOrEqual(2);
     expect(got).not.toContain('parry');
   });
 }

@@ -262,7 +262,7 @@ describe('hitstop', () => {
   describe('parry re-arm (#75)', () => {
     const noop3 = () => {};
     const none = { attack: false, dodge: false, interact: false, guard: false, target: false, pause: false, skip: false };
-    const frame = (guard: boolean) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none, guard }, pressed: { ...none } });
+    const frame = (guard: boolean, pressed: Partial<typeof none> = {}) => ({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, held: { ...none, guard }, pressed: { ...none, ...pressed } });
     const fresh = () => new Player({ swing: noop3, hitWindow: noop3, dodged: noop3, hurt: noop3, blocked: noop3, warded: noop3, down: noop3 });
     const run = (p: Player, guard: boolean, ticks: number) => { for (let i = 0; i < ticks; i++) p.update(1 / 60, frame(guard), 0, false); };
     it('a raise soon after a release only blocks; one after a rest parries', () => {
@@ -273,15 +273,36 @@ describe('hitstop', () => {
       run(q, true, 5); run(q, false, Math.ceil(TUNING.parryRearm * 60)); run(q, true, 2);
       expect(q.receiveHit(0, 1, 1)).toBe('parried');
     });
-    it('mashing guard at six presses a second covers far less time with a parry than it used to', () => {
-      // Five ticks down, five up: before #75 every raise reopened the window (about half of all ticks).
-      const p = fresh();
-      let parryTicks = 0;
-      for (let t = 0; t < 600; t++) {
-        p.update(1 / 60, frame(Math.floor(t / 5) % 2 === 0), 0, false);
-        if (p.guarding && p.parryArmed && p.guardHeldFor <= TUNING.parryWindow) parryTicks++;
+    it('mashing guard at six presses a second only ever blocks after the first raise', () => {
+      // Five ticks down, five up: before #75 every raise reopened the window. Try a hit on each raise.
+      for (let presses = 1; presses <= 8; presses++) {
+        const p = fresh();
+        run(p, true, 5); run(p, false, 5);
+        for (let k = 1; k < presses; k++) { run(p, true, 5); run(p, false, 5); }
+        run(p, true, 2);
+        expect(p.receiveHit(0, 1, 1), `raise ${presses + 1}`).toBe('blocked');
       }
-      expect(parryTicks).toBe(5); // only the very first raise
+    });
+    it('a guard held through a dodge comes back up blocking, not parrying', () => {
+      const p = fresh();
+      run(p, false, 30);
+      run(p, true, 20); // a rested raise, its window long spent
+      p.update(1 / 60, frame(true, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(true), 0, false);
+      expect(p.state).toBe('move');
+      run(p, true, 2);
+      expect(p.guarding).toBe(true);
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+    });
+    it('a rested press made during a dodge parries once the guard comes up', () => {
+      const p = fresh();
+      run(p, false, 30);
+      p.update(1 / 60, frame(false, { dodge: true }), 0, false);
+      expect(p.state).toBe('dodge');
+      for (let i = 0; i < 120 && p.state !== 'move'; i++) p.update(1 / 60, frame(i > 10), 0, false);
+      run(p, true, 2);
+      expect(p.receiveHit(0, 1, 1)).toBe('parried');
     });
     it('a parry that lands re-arms at once, so a second lunge can be parried', () => {
       const p = fresh();

@@ -31,9 +31,11 @@ export const TUNING = {
   hurt: { duration: 0.36, knockback: 6.5, invuln: 0.9 },
   buffer: 0.2,
   parryWindow: 0.18,
-  /** Seconds the guard must stay down before a fresh raise opens a parry window again (#75). A raise
-   * sooner than this is a plain block, so tapping guard cannot keep a window open; a parry that
-   * lands re-arms at once, so a second briar's lunge can be read and parried in turn. Both guard
+  /** Seconds the guard key must stay released before a fresh press opens a parry window again (#75).
+   * A press sooner than this is a plain block, so tapping guard cannot keep a window open; a parry
+   * that lands re-arms at once, so a second briar's lunge can be read and parried in turn. Only a
+   * press arms a window: a guard that comes back up on its own (the key held through a dodge, swing
+   * or hurt, then back to moving) only blocks, so holding guard and tapping dodge cannot parry. Both guard
    * timers run through hitstop on purpose: a frozen tick counts as rest toward this, and as held
    * time against the parry window, as it does for the rest of the guard. */
   parryRearm: 0.3,
@@ -67,11 +69,14 @@ export class Player {
   invuln = 0;
   guarding = false;
   guardHeldFor = 0;
-  /** Seconds since the guard was last lowered (Infinity: never raised, or re-armed by a parry). */
+  /** Seconds since the guard key was last released (Infinity: never pressed, or re-armed by a parry). */
   guardDownFor = Infinity;
-  /** Whether the current raise of the guard can parry (decided when it was raised). */
+  /** Whether the current raise of the guard can parry (decided by the key press behind it). */
   parryArmed = true;
   private parriedThisRaise = false;
+  private guardKeyHeld = false;
+  /** Whether the last guard key press may still open a parry window (spent by the raise it causes). */
+  private pressArmed = false;
   lockTargetYaw: number | null = null;
   private buffered: { action: 'attack' | 'dodge'; age: number } | null = null;
   private hitThisSwing = false;
@@ -124,18 +129,27 @@ export class Player {
     if (input.pressed.attack) this.buffered = { action: 'attack', age: 0 };
     else if (input.pressed.dodge) this.buffered = { action: 'dodge', age: 0 };
     else if (!frozen && this.buffered && (this.buffered.age += dt) > TUNING.buffer) this.buffered = null;
+    // Rest is measured on the key, not the raised guard, and only a press arms a window (#75).
+    if (input.held.guard) {
+      if (!this.guardKeyHeld) {
+        this.pressArmed = this.guardDownFor >= TUNING.parryRearm;
+        this.parriedThisRaise = false;
+      }
+    } else {
+      if (this.guardKeyHeld) this.guardDownFor = this.parriedThisRaise ? Infinity : 0;
+      this.guardDownFor += dt;
+    }
+    this.guardKeyHeld = input.held.guard;
     const wasGuarding = this.guarding;
     this.guarding = input.held.guard && (this.state === 'move');
     if (this.guarding) {
       if (!wasGuarding) {
-        this.parryArmed = this.guardDownFor >= TUNING.parryRearm;
-        this.parriedThisRaise = false;
+        this.parryArmed = this.pressArmed;
+        this.pressArmed = false;
         this.guardHeldFor = 0;
       }
       this.guardHeldFor += dt;
     } else {
-      if (wasGuarding) this.guardDownFor = this.parriedThisRaise ? Infinity : 0;
-      this.guardDownFor += dt;
       this.guardHeldFor = 0;
     }
     // A hitstop holds the swing itself, not just the body: state time (which poses the arm and
