@@ -99,24 +99,41 @@ test('a guard raised just before the hit parries and staggers the briar', async 
   expect(held?.data.ids).toEqual([lunge!.data.id]);
 });
 
-test('mashing guard through the lunges blocks them but never parries (#75)', async ({ page }) => {
-  await open(page);
-  await begin(page);
-  await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
-  await face(page, 3, 10);
-  // Tap guard about six times a second (five ticks down, five up) until two blows have reached the player.
-  const taken = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)).map((e) => e.type));
-  let got: string[] = [];
-  for (let i = 0; i < 150 && got.length < 2; i++) {
+// Six taps a second (5 ticks down, 5 up), and a slower cadence just under the 0.3 s re-arm (15 down, 10 up).
+for (const [down, up] of [[5, 5], [15, 10]] as const) {
+  test(`mashing guard (${down} ticks down, ${up} up) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
+    await open(page);
+    await begin(page);
+    await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
+    await face(page, 3, 10);
+    // Tap guard until a blow has been blocked and at least two have reached the player.
+    const taken = () => events(page).then((ev) => ev.filter((e) => ['parry', 'block', 'player-hurt'].includes(e.type)).map((e) => e.type));
+    // Spend the fresh (rested) raise at once, before the briar is in reach, so every later raise is a tap.
     await page.keyboard.down('ShiftLeft');
-    await step(page, 5);
+    await step(page, 1);
+    let got: string[] = [];
+    let seen = 0;
+    for (let i = 0; i < 200 && !(got.length >= 2 && got.includes('block')) && !got.includes('parry'); i++) {
+      await page.keyboard.up('ShiftLeft');
+      // Turn to each briar as it winds up (inside the down time: face() takes 4 ticks), so its blow meets the guard arc.
+      const tele = (await events(page)).filter((e) => e.type === 'briar-telegraph');
+      if (tele.length > seen) {
+        seen = tele.length;
+        const b = (await state(page)).enemies.find((e: any) => e.id === tele[tele.length - 1].data.id);
+        // Shorten this down spell by a different amount each blow, so the cadence's phase against the
+        // briar's fixed wind-up drifts and some blow meets a raised guard (the down spell only shrinks).
+        if (b) { await face(page, b.x, b.z); await step(page, Math.max(1, down - 4 - ((seen * 4) % Math.max(1, down - 4)))); } else await step(page, down);
+      } else await step(page, down);
+      await page.keyboard.down('ShiftLeft');
+      await step(page, up);
+      got = await taken();
+    }
     await page.keyboard.up('ShiftLeft');
-    await step(page, 5);
-    got = await taken();
-  }
-  expect(got.length).toBeGreaterThanOrEqual(2);
-  expect(got).not.toContain('parry');
-});
+    expect(got.length).toBeGreaterThanOrEqual(2);
+    expect(got, `events: ${got.join(',')}`).toContain('block');
+    expect(got).not.toContain('parry');
+  });
+}
 
 /** Lock on, close in and swing with real input until a blow lands; returns its hitstop event, watched tick by tick. */
 async function landBlow(page: Page): Promise<{ tick: number; type: string; data?: any }> {

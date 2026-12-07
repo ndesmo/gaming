@@ -33,7 +33,9 @@ export const TUNING = {
   parryWindow: 0.18,
   /** Seconds the guard must stay down before a fresh raise opens a parry window again (#75). A raise
    * sooner than this is a plain block, so tapping guard cannot keep a window open; a parry that
-   * lands re-arms at once, so a second briar's lunge can be read and parried in turn. */
+   * lands re-arms at once, so a second briar's lunge can be read and parried in turn. Both guard
+   * timers run through hitstop on purpose: a frozen tick counts as rest toward this, and as held
+   * time against the parry window, as it does for the rest of the guard. */
   parryRearm: 0.3,
   guardArc: 1.35,
 } as const;
