@@ -1,6 +1,6 @@
 # Role change: maker, dreamer and director
 
-**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-19 · **Outcome:** pending
+**Kind:** change · **Proposed by:** owner (written with Claude) · **Date:** 2026-12-05 · **Review by:** 2026-12-05 · **Outcome:** pending
 
 > **Amended 2026-12-05 by the owner, before implementation:** the model is **FLUX.1 [schnell]**
 > (Apache 2.0), run through the ComfyUI already installed on the studio machine, not SDXL 1.0
@@ -153,7 +153,7 @@ installed. Agents never download models. About 14 GB of disk remains free on C:.
 
 ## How we'll know it worked
 
-By 2026-12-19:
+When judged:
 - Every character `/model` PR in that time names a prompt file and a chosen concept, and a written
   sheet [verified: the PRs].
 - Character PRs need fewer critic rounds on shape and looks than #49 (three blocking rounds) and
