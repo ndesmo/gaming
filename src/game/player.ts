@@ -11,7 +11,9 @@ import type { InputFrame } from '../engine/input';
 
 export type PlayerState = 'move' | 'attack' | 'dodge' | 'hurt' | 'down';
 /** How a blow that reached the player was taken. */
-export type HitKind = 'hurt' | 'blocked' | 'parried' | 'warded';
+/** `jarred`: blocked by a press that came too soon after letting go (inside the parry window but
+ * locked out), so the rig shows it apart from a late block, not only the sound. */
+export type HitKind = 'hurt' | 'blocked' | 'jarred' | 'parried' | 'warded';
 
 export const TUNING = {
   runSpeed: 5.4,
@@ -41,7 +43,12 @@ export const TUNING = {
    * unit test pins the margin); only striking that briar during its recovery frees the token sooner,
    * and then the next lunge is still at least the 0.55 s telegraph away. Both guard
    * timers run through hitstop on purpose: a frozen tick counts as rest toward this, and as held
-   * time against the parry window, as it does for the rest of the guard. */
+   * time against the parry window, as it does for the rest of the guard.
+   * Measured (unit tests): the best blind mash (rest 0.3 s, hold 10 ticks) parries about 36% of
+   * blows and takes the rest; a longer hold parries less. Every cadence of rest 1-30 and hold 1-20
+   * ticks stays under 40%, and a mash straight after a landed parry gets only its one free press.
+   * A rested press made during a dodge or swing, even on the tick it starts, opens its window when
+   * the guard comes up; one press opens one window, even if a blow lands on that same tick. */
   parryRearm: 0.3,
   guardArc: 1.35,
 } as const;
@@ -304,8 +311,9 @@ export class Player {
         // that press is spent now, so the guard coming up after the move only blocks.
         if (this.state !== 'move') { this.pressArmed = false; this.pressLockedOut = false; }
       }
-      took(parry ? 'parried' : 'blocked');
-      this.events.blocked(parry, !parry && this.raiseLockedOut && this.guardHeldFor <= TUNING.parryWindow);
+      const early = !parry && this.raiseLockedOut && this.guardHeldFor <= TUNING.parryWindow;
+      took(parry ? 'parried' : early ? 'jarred' : 'blocked');
+      this.events.blocked(parry, early);
       const away = Math.hypot(this.x - fx, this.z - fz) || 1;
       this.vx = ((this.x - fx) / away) * (parry ? 1.5 : 3.5);
       this.vz = ((this.z - fz) / away) * (parry ? 1.5 : 3.5);

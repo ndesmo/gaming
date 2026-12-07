@@ -242,7 +242,8 @@ describe('hit reactions (#148)', () => {
     expect(joltCurve(0.5)).toBeLessThan(0.05);
   });
   it('a hurt jolts hardest, then a ward, a block, a parry', () => {
-    expect(JOLT.hurt).toBeGreaterThan(JOLT.warded);
+    expect(JOLT.hurt).toBeGreaterThan(JOLT.jarred);
+    expect(JOLT.jarred).toBeGreaterThan(JOLT.warded);
     expect(JOLT.warded).toBeGreaterThan(JOLT.blocked);
     expect(JOLT.blocked).toBeGreaterThan(JOLT.parried);
   });

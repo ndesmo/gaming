@@ -39,8 +39,9 @@
  * - Hit reactions: each blow that reaches the player (Player.lastHit) jolts the chest, and a beat
  *   later the head, in the direction it pushes, on top of whatever is playing: a hurt's flinch, the
  *   guard, a swing. It snaps in fast and settles (JOLT); a blow from behind or the side tips the
- *   body that way, where the flinch clip alone always rocks back. Strongest when it hurts, smaller
- *   on a ward, a block, and least on a parry, so the four read apart.
+ *   body that way, where the flinch clip alone always rocks back. Strongest when it hurts, then a
+ *   jarred block (a press too soon after letting go: the guard is knocked about, the visible half of
+ *   the duller `block-early` sound), a ward, a block, and least on a parry, so the five read apart.
  *
  * The glTF loads after the first frame: until it arrives (or if it fails) the procedural figure
  * stands in, so the opening never waits on it.
@@ -155,8 +156,8 @@ export function twoBoneIK(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, 
  * when it peaks, seconds after the blow; the head follows `lag` seconds later and goes `head` as
  * far again, relative to the chest (a whip, not a block of wood).
  */
-export const JOLT = { hurt: 0.3, warded: 0.2, blocked: 0.14, parried: 0.08, peak: 0.07, lag: 0.04, head: 0.5 } as const;
-export type JoltKind = 'hurt' | 'warded' | 'blocked' | 'parried';
+export const JOLT = { hurt: 0.3, warded: 0.2, jarred: 0.22, blocked: 0.14, parried: 0.08, peak: 0.07, lag: 0.04, head: 0.5 } as const;
+export type JoltKind = 'hurt' | 'warded' | 'jarred' | 'blocked' | 'parried';
 
 /** The jolt's shape, `t` seconds after the blow: 0 before it, 1 at JOLT.peak, settled by about half a second. */
 export function joltCurve(t: number): number {

@@ -115,6 +115,8 @@ for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true
     const taken = () => hits().then((ev) => ev.map((e) => e.type));
     // Ticks of the presses landed just before a lunge, to show some blocks fell inside the parry window.
     const pressed: number[] = [];
+    // For each blow taken right after such a press: was it an early block, and the jolt the rig got.
+    const jolts: [boolean, string][] = [];
     // Spend the fresh (rested) raise at once, before the briar is in reach, so every later raise is a tap.
     await page.keyboard.down('ShiftLeft');
     await step(page, 1);
@@ -156,6 +158,9 @@ for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true
         pressed.push((await state(page)).tick);
         await page.keyboard.down('ShiftLeft');
         await step(page, Math.round(BRIAR.lunge * 60) + 2);
+        // What the rig shows for the blow just taken: a locked-out block jars the guard (critic, #197).
+        const last = (await hits()).at(-1);
+        if (last && last.tick >= pressed[pressed.length - 1]) jolts.push([last.data?.early === true, (await state(page)).player.hitKind]);
       } else {
         await page.keyboard.up('ShiftLeft');
         await step(page, rest);
@@ -173,6 +178,9 @@ for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true
     expect(inWindow.length, `presses ${pressed.join(',')}`).toBeGreaterThanOrEqual(1);
     // Each of those is reported as a locked-out (early) block, which plays its own duller cue.
     expect(inWindow.map((e) => e.data?.early)).toEqual(inWindow.map(() => true));
+    // And it is seen as well as heard: an early block, and only an early block, jolts the rig as `jarred`.
+    expect(jolts.some(([early]) => early), `jolts ${JSON.stringify(jolts)}`).toBe(true);
+    for (const [early, kind] of jolts) expect(kind === 'jarred', `jolts ${JSON.stringify(jolts)}`).toBe(early);
   });
 }
 

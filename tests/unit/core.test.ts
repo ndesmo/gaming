@@ -313,9 +313,27 @@ describe('hitstop', () => {
       run(p, true, 5); run(p, false, 5); run(p, true, 2);
       expect(p.parryArmed).toBe(false);
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      // The rig shows it too, not only the sound: a locked-out block jolts as `jarred` (critic, #197).
+      expect(p.lastHit.kind).toBe('jarred');
       run(p, true, 40);
       expect(p.receiveHit(0, 1, 1)).toBe('blocked');
+      expect(p.lastHit.kind).toBe('blocked');
       expect(seen).toEqual([true, false]);
+    });
+    it('mashing straight after a landed parry: the free re-arm buys one press, then the cadence holds', () => {
+      // A parry re-arms the next press with no rest (a second briar's lunge). Mashing at 5/5 from
+      // there spends that press on the first raise, and the next blow, whichever raise it meets,
+      // only blocks (critic, #197). A parry that lands re-arms again, by design, so blows land on
+      // raises after the first only.
+      for (let idle = 1; idle <= 8; idle++) {
+        const p = fresh();
+        run(p, false, 30); run(p, true, 2);
+        expect(p.receiveHit(0, 1, 1)).toBe('parried');
+        run(p, true, 3); run(p, false, 5);
+        for (let k = 0; k < idle; k++) { run(p, true, 5); run(p, false, 5); }
+        run(p, true, 2);
+        expect(p.receiveHit(0, 1, 1), `after ${idle} idle raises`).toBe('blocked');
+      }
     });
     it('one press cannot parry twice: a same-tick guard that parries under a starting dodge spends the press', () => {
       const p = fresh();
