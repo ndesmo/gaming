@@ -3,7 +3,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { CLIP_STRIKE, MOVE_SPLITS, RIG_CLIPS, RIG_POSES, RIG_URL, loopRate, oneShotLeadIn, oneShotRate, oneShotTime, poseFor } from '../../src/render/rig-clips';
 import { Player, TUNING } from '../../src/game/player';
-import { JOLT, LEAN, joltCurve, leanStep, leanTarget } from '../../src/render/player-figure';
+import { FOOT_IK, JOLT, LEAN, footPlant, joltCurve, leanStep, leanTarget, twoBoneIK } from '../../src/render/player-figure';
+import * as THREE from 'three';
 import { TICK } from '../../src/engine/loop';
 import type { InputFrame } from '../../src/engine/input';
 
@@ -164,6 +165,67 @@ describe('lean into turns', () => {
     for (const fps of [30, 75, 144, 240]) {
       expect(Math.abs(turn(1, Math.PI / 2, fps).peak - s60)).toBeLessThan(0.1 * Math.abs(s60));
       expect(Math.abs(curve(2, fps).held - c60)).toBeLessThan(0.1 * c60);
+    }
+  });
+});
+
+// #148: foot IK on slopes. The plant sinks the hips to the lower foot's ground and lifts the other;
+// the two-bone solve puts the ankle on its target whatever the leg's starting bend.
+describe('foot IK', () => {
+  it('sinks the hips to the lower foot and lifts the higher one by the difference', () => {
+    expect(footPlant(0, 0)).toEqual([0, 0, 0]);
+    const p = footPlant(0.04, -0.06);
+    expect(p[0]).toBeCloseTo(0.06);
+    expect(p[1]).toBeCloseTo(0.1);
+    expect(p[2]).toBeCloseTo(0);
+    // Ground higher than the origin under both feet: no sinking, both knees bend.
+    expect(footPlant(0.05, 0.02)[0]).toBe(0);
+    // A cliff edge is capped, not followed.
+    const c = footPlant(0.9, -2);
+    expect(c[0]).toBe(FOOT_IK.drop);
+    expect(c[1]).toBe(FOOT_IK.raise);
+  });
+
+  it('puts the ankle on a reachable target, and keeps both bone lengths', () => {
+    const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    const knee = new THREE.Quaternion(), swing = new THREE.Quaternion();
+    const bend = new THREE.Vector3(1, 0, 0);
+    for (let n = 0; n < 200; n++) {
+      const a = new THREE.Vector3(0, 0.8, 0);
+      const bent = n % 10 === 0 ? 0 : rng() * 1.2;   // every tenth leg straight
+      const b = new THREE.Vector3(0, 0.8 - 0.4 * Math.cos(bent * 0.5), 0.4 * Math.sin(bent * 0.5));
+      const c = new THREE.Vector3(0, b.y - 0.38 * Math.cos(bent * 0.5), b.z - 0.38 * Math.sin(bent * 0.5));
+      const t = c.clone().add(new THREE.Vector3((rng() - 0.5) * 0.1, rng() * 0.3, (rng() - 0.5) * 0.1));
+      if (t.distanceTo(a) > 0.77) continue;
+      twoBoneIK(a, b, c, t, bend, knee, swing);
+      const b1 = b.clone().sub(a).applyQuaternion(swing).add(a);
+      const c1 = c.clone().sub(b).applyQuaternion(knee).add(b).sub(a).applyQuaternion(swing).add(a);
+      expect(c1.distanceTo(t)).toBeLessThan(1e-4);
+      expect(b1.distanceTo(a)).toBeCloseTo(0.4, 5);
+      expect(c1.distanceTo(b1)).toBeCloseTo(0.38, 5);
+      // The knee still bends forward (+z), not backward.
+      const mid = a.clone().lerp(c1, 0.5);
+      expect(b1.z - mid.z).toBeGreaterThan(-1e-6);
+      // And visibly so whenever the target asks for a bend at all.
+      if (t.distanceTo(a) < 0.75) expect(b1.z - mid.z).toBeGreaterThan(1e-3);
+    }
+  });
+
+  it('reaches as far as the leg can toward a target out of reach, and no further', () => {
+    const knee = new THREE.Quaternion(), swing = new THREE.Quaternion();
+    const bend = new THREE.Vector3(1, 0, 0);
+    for (const [ty, tz] of [[-0.2, 0], [-0.1, 0.3], [0, -0.4], [1.8, 0]]) {
+      const a = new THREE.Vector3(0, 0.8, 0), b = new THREE.Vector3(0, 0.41, 0.06), c = new THREE.Vector3(0, 0.03, 0);
+      const t = new THREE.Vector3(0, ty, tz);
+      twoBoneIK(a, b, c, t, bend, knee, swing);
+      const b1 = b.clone().sub(a).applyQuaternion(swing).add(a);
+      const c1 = c.clone().sub(b).applyQuaternion(knee).add(b).sub(a).applyQuaternion(swing).add(a);
+      const la = b.distanceTo(a), lb = c.distanceTo(b);
+      expect(b1.distanceTo(a)).toBeCloseTo(la, 5);
+      expect(c1.distanceTo(b1)).toBeCloseTo(lb, 5);
+      // Nearly straight, at full reach, along the line toward the target.
+      expect(c1.distanceTo(a)).toBeGreaterThan(la + lb - 2e-3);
+      expect(c1.clone().sub(a).normalize().dot(t.clone().sub(a).normalize())).toBeGreaterThan(0.9999);
     }
   });
 });
