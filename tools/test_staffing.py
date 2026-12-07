@@ -57,6 +57,10 @@ class Scorecard(unittest.TestCase):
     def test_no_settled_cases_has_no_rate(self):
         self.assertIsNone(st.scorecard([self.case("pending")], dt.date(2026, 12, 5))["hit_rate"])
 
+    def test_a_pending_case_is_due_on_its_review_date(self):
+        s = st.scorecard([self.case("pending", "2026-12-05")], dt.date(2026, 12, 5))
+        self.assertEqual(s["overdue_reviews"], ["hire-pending"])
+
     def test_overdue_only_pending_past_review(self):
         s = st.scorecard([self.case("pending", "2026-12-01"), self.case("pending", "2026-12-20"),
                           self.case("worked", "2026-12-01")], dt.date(2026, 12, 5))
