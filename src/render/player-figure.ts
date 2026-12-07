@@ -113,7 +113,7 @@ export const LOOK = { yawMax: 1.0, pitchMax: 0.45, giveUp: 1.9, rate: 6, range: 
  * soles tip toward the slope, up to `tilt` radians. Everything eases at `rate` (1/s), so a step
  * onto a slope or off a ledge settles rather than snaps. Off in the roll and when down.
  */
-export const FOOT_IK = { drop: 0.3, raise: 0.35, tilt: 0.35, rate: 14 } as const;
+export const FOOT_IK = { drop: 0.3, raise: 0.35, tilt: 0.35, rate: 14, snap: 0.5 } as const;
 const PLANTING: ReadonlySet<RigPose> = new Set(RIG_POSES.filter((p) => p !== 'dodge' && p !== 'down'));
 
 /**
@@ -197,6 +197,9 @@ export class PlayerFigure {
   /** Foot IK now, eased: how much is on (0..1) and the ground under each ankle against the origin, metres. */
   plantOn = 0;
   readonly plant: [number, number] = [0, 0];
+  private readonly soleUp = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
+  private readonly groundN = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
+  private readonly kneeAhead: [number, number] = [0, 0];
   private readonly planted: [number, number, number] = [0, 0, 0];
   private meshes: THREE.SkinnedMesh[] = [];
   /** Step 3's lunge shape (0..1) on the last frame it was the pose, so an interrupted lunge fades out. */
@@ -325,7 +328,8 @@ export class PlayerFigure {
    */
   update(requested: RigPose, speed: number, stateTime: number, dt: number, travelYaw = 0,
     yawRate = 0, lookAt: THREE.Vector3 | null = null,
-    hit: { readonly n: number; readonly dx: number; readonly dz: number; readonly kind: JoltKind } | null = null): void {
+    hit: { readonly n: number; readonly dx: number; readonly dz: number; readonly kind: JoltKind } | null = null,
+    grounded = true): void {
     if (!this.mixer) return;
     if (hit && hit.n !== this.joltN) {
       // The first sight of the counter is not a blow (the figure loaded after it), only a later change.
@@ -378,7 +382,8 @@ export class PlayerFigure {
     this.aimHead(LOOKING.has(pose) ? lookAt : null, dt);
     this.applyJolt();
     // Last, after every layer that moves the hips or legs (the lunge's spread included).
-    this.plantFeet(PLANTING.has(pose), dt);
+    // Not in the air: off a drop the ground under the feet is far below, and the hips would sink to it.
+    this.plantFeet(PLANTING.has(pose) && grounded, dt);
   }
 
   /** Foot IK (FOOT_IK): sink the hips to the lower foot's ground, bend each knee to its own. */
@@ -391,7 +396,8 @@ export class PlayerFigure {
     for (let i = 0; i < 2; i++) {
       const f = this.legs[i].foot.getWorldPosition(_v2);
       const d = Math.max(-1, Math.min(1, this.ground(f.x, f.z) - rootY));
-      this.plant[i] += (d - this.plant[i]) * k;
+      // A jump in the ground reading (a teleport, a respawn) is taken at once, not eased across.
+      this.plant[i] = Math.abs(d - this.plant[i]) > FOOT_IK.snap ? d : this.plant[i] + (d - this.plant[i]) * k;
     }
     const w = this.plantOn;
     if (w < 1e-3) return;
@@ -413,8 +419,10 @@ export class PlayerFigure {
       const n = _v2.set(g(c.x - e, c.z) - g(c.x + e, c.z), 2 * e, g(c.x, c.z - e) - g(c.x, c.z + e)).normalize();
       const tiltQ = _q6.setFromUnitVectors(_up, n);
       const ang = 2 * Math.acos(Math.min(1, Math.abs(tiltQ.w)));
-      if (ang > FOOT_IK.tilt) tiltQ.slerpQuaternions(_q0, tiltQ, FOOT_IK.tilt / ang);
-      tiltQ.slerpQuaternions(_q0, tiltQ, w);
+      // From no turn toward the full one: capped, then weighted. (Not slerpQuaternions(_, tiltQ, _),
+      // which copies its first argument into tiltQ before reading it, so the tilt was always none.)
+      const f = (ang > FOOT_IK.tilt ? FOOT_IK.tilt / ang : 1) * w;
+      tiltQ.copy(_q0.identity().slerp(tiltQ, f));
       const t = _p4.copy(c);
       t.y += (i === 0 ? liftL : liftR) * w;
       const knee = _q2, swing = _q3;
@@ -428,6 +436,15 @@ export class PlayerFigure {
       shin.updateWorldMatrix(true, false);
       foot.quaternion.copy(shin.getWorldQuaternion(_q8).invert().multiply(tiltQ.multiply(footQ)));
       foot.updateWorldMatrix(false, true);
+      // For the probe: the sole's turn applied to up, against the ground's normal and the knee's bend.
+      this.soleUp[i].set(0, 1, 0).applyQuaternion(foot.getWorldQuaternion(_q8).multiply(footQ.invert()));
+      this.groundN[i].copy(n);
+      const ka = thigh.getWorldPosition(_p1), kb = shin.getWorldPosition(_p2), kc = foot.getWorldPosition(_p3);
+      const fwd = _v3.set(0, 0, 1).applyQuaternion(rootQ);
+      // How far the knee stands ahead of the hip-ankle line, along the figure's forward.
+      const s = Math.max(0, Math.min(1, (ka.y - kb.y) / Math.max(1e-6, ka.y - kc.y)));
+      this.kneeAhead[i] = kb.sub(ka.lerp(kc, s)).dot(fwd);
+      bend.set(1, 0, 0).applyQuaternion(rootQ);
     }
   }
 
@@ -442,6 +459,18 @@ export class PlayerFigure {
     const out: number[] = [];
     for (const l of this.legs) { const f = l.foot.getWorldPosition(_v2); out.push(f.y - this.ground(f.x, f.z)); }
     for (const l of this.legs) { const f = l.foot.getWorldPosition(_v2); out.push(this.ground(f.x, f.z) - rootY); }
+    return out;
+  }
+
+  /**
+   * For tests, per foot [left, right], from the last plant: the sole's tilt from upright and from
+   * the ground's normal under it, and the ground's slope there, radians; the knee ahead of the
+   * hip-ankle line along the figure's forward, metres.
+   */
+  poseProbe(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < 2; i++) out.push(this.soleUp[i].angleTo(_up), this.soleUp[i].angleTo(this.groundN[i]), this.groundN[i].angleTo(_up));
+    out.push(this.kneeAhead[0], this.kneeAhead[1]);
     return out;
   }
 

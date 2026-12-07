@@ -249,6 +249,10 @@ test('the player on the rig: the feet meet the ground on a slope', async ({ page
   const flat = (s.figure.feet[0] + s.figure.feet[1]) / 2;
   console.log(`flat: ankles ${s.figure.feet.slice(0, 2)} m over the ground, ground under them ${s.figure.feet.slice(2)}`);
   expect(Math.abs(s.figure.feet[2] - s.figure.feet[3])).toBeLessThan(0.03);
+  // The same walk on the flat, sampled the same way: the clip's own lowest ankle, the baseline for the slope.
+  const flatLows: number[] = [];
+  for (let k = 0; k < 6; k++) { s = await hold(page, ['KeyA'], 4); flatLows.push(Math.min(s.figure.feet[0], s.figure.feet[1])); }
+  s = await step(page, 40);
   // Across the slope: uphill is yaw -0.31, so facing a quarter turn from it puts one foot uphill.
   const across = -0.31 + Math.PI / 2;
   await checkpoint(page, { at: [-26, 32, across], camYaw: across + Math.PI / 2 });
@@ -263,14 +267,40 @@ test('the player on the rig: the feet meet the ground on a slope', async ({ page
   expect(Math.abs(gl - gr)).toBeLessThan(0.025);
   expect(Math.abs(gl - flat)).toBeLessThan(0.04);
   expect(Math.abs(gr - flat)).toBeLessThan(0.04);
+  // The pose, not only the ankle heights: each sole tips toward its ground's normal, capped at
+  // FOOT_IK.tilt (0.35 rad); each knee stands ahead of the line from hip to ankle.
+  const legs = s.figure.legs;
+  console.log(`slope pose: sole tilt from up ${legs[0]}, ${legs[3]}; from the ground's normal ${legs[1]}, ${legs[4]}; slope ${legs[2]}, ${legs[5]} rad; knees ahead ${legs[6]}, ${legs[7]} m`);
+  for (const i of [0, 3]) {
+    const [up, off, slope] = legs.slice(i, i + 3);
+    expect(slope).toBeGreaterThan(0.2);
+    expect(up).toBeGreaterThan(Math.min(slope, 0.35) - 0.03);
+    expect(off).toBeLessThan(Math.max(0, slope - 0.35) + 0.03);
+  }
+  expect(Math.min(legs[6], legs[7])).toBeGreaterThan(0.005);
   await shot('11-slope-feet');
+  // Side-on from the other side, the camera low, so both soles show against the slope.
+  await checkpoint(page, { at: [-26, 32, across], camYaw: across - Math.PI / 2, camPitch: 0.12 });
+  s = await step(page, 40);
+  await shot('11c-slope-feet-low');
   // From behind the player, the slope runs across the frame: one knee bent, the other straight.
   await checkpoint(page, { at: [-26, 32, across], camYaw: across + Math.PI });
   s = await step(page, 40);
   expect(Math.abs(s.figure.feet[0] - s.figure.feet[1])).toBeLessThan(0.025);
   await shot('11b-slope-feet-behind');
-  // Walk across the slope and stop: the feet settle on it again.
-  s = await hold(page, ['KeyA'], 20);
+  // Walk across the slope, sampled mid-stride every 4 ticks: no ankle sinks into its ground, and the
+  // feet keep planting while walking. A short frame sequence from low behind, then a stop.
+  await checkpoint(page, { at: [-26, 32, across], camYaw: across + Math.PI, camPitch: -0.1 });
+  s = await step(page, 20);
+  const lows: number[] = [];
+  for (let k = 0; k < 6; k++) {
+    s = await hold(page, ['KeyA'], 4);
+    lows.push(Math.min(s.figure.feet[0], s.figure.feet[1]));
+    expect(s.figure.plantOn).toBeGreaterThan(0.9);
+    await shot(`11d-slope-walk-${k}`);
+  }
+  console.log(`walking across the slope, the lower ankle over its ground every 4 ticks: ${lows.map((v) => v.toFixed(3)).join(', ')} (on the flat: ${flatLows.map((v) => v.toFixed(3)).join(', ')})`);
+  expect(Math.min(...lows)).toBeGreaterThan(Math.min(...flatLows) - 0.02);
   s = await step(page, 40);
   expect(s.figure.pose).toBe('idle');
   const [hl, hr] = s.figure.feet;

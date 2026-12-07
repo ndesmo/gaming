@@ -206,6 +206,26 @@ describe('foot IK', () => {
       // The knee still bends forward (+z), not backward.
       const mid = a.clone().lerp(c1, 0.5);
       expect(b1.z - mid.z).toBeGreaterThan(-1e-6);
+      // And visibly so whenever the target asks for a bend at all.
+      if (t.distanceTo(a) < 0.75) expect(b1.z - mid.z).toBeGreaterThan(1e-3);
+    }
+  });
+
+  it('reaches as far as the leg can toward a target out of reach, and no further', () => {
+    const knee = new THREE.Quaternion(), swing = new THREE.Quaternion();
+    const bend = new THREE.Vector3(1, 0, 0);
+    for (const [ty, tz] of [[-0.2, 0], [-0.1, 0.3], [0, -0.4], [1.8, 0]]) {
+      const a = new THREE.Vector3(0, 0.8, 0), b = new THREE.Vector3(0, 0.41, 0.06), c = new THREE.Vector3(0, 0.03, 0);
+      const t = new THREE.Vector3(0, ty, tz);
+      twoBoneIK(a, b, c, t, bend, knee, swing);
+      const b1 = b.clone().sub(a).applyQuaternion(swing).add(a);
+      const c1 = c.clone().sub(b).applyQuaternion(knee).add(b).sub(a).applyQuaternion(swing).add(a);
+      const la = b.distanceTo(a), lb = c.distanceTo(b);
+      expect(b1.distanceTo(a)).toBeCloseTo(la, 5);
+      expect(c1.distanceTo(b1)).toBeCloseTo(lb, 5);
+      // Nearly straight, at full reach, along the line toward the target.
+      expect(c1.distanceTo(a)).toBeGreaterThan(la + lb - 2e-3);
+      expect(c1.clone().sub(a).normalize().dot(t.clone().sub(a).normalize())).toBeGreaterThan(0.9999);
     }
   });
 });
