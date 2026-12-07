@@ -11,7 +11,8 @@
  *
  * Each worktree captures on its own port (tools/port.mjs). The run always builds and starts its own
  * server, refuses a port something else already answers on (pass `--reuse` to accept a server
- * you started yourself), checks the served build stamp against dist-test, stops the server even
+ * you started yourself), checks the served build stamp against its own build in dist-capture (never the playtests'
+ * dist-test, so a capture and a playtest can run at once in one worktree), stops the server even
  * when a view throws, and records the stamp (commit, +dirty, nonce) in captures.json (#70).
  *
  * Views are checkpoints, not gameplay: they teleport and aim the camera. Gameplay evidence comes
@@ -36,7 +37,7 @@ export const VIEWS = {
 };
 
 const FLAGS = new Set(['reuse']); // flags that take no value
-const OPTIONS = new Set(['views', 'out', 'port', 'quality']);
+const OPTIONS = new Set(['views', 'out', 'port', 'quality', 'dist']);
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i], name = a.slice(2), next = process.argv[i + 1];
@@ -47,7 +48,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 function usage(why) {
   console.error(`${why}
-usage: capture.mjs [--views a,b] [--out dir] [--port n] [--quality low] [--reuse]`);
+usage: capture.mjs [--views a,b] [--out dir] [--port n] [--quality low] [--reuse] [--dist dir]`);
   process.exit(2);
 }
 const views = (args.views ? args.views.split(',') : Object.keys(VIEWS));
@@ -57,6 +58,10 @@ const port = Number(args.port ?? worktreePort() + 1);
 const origin = `http://localhost:${port}`;
 const url = `${origin}/?test=1${args.quality === 'low' ? '&quality=low' : ''}`;
 const gpu = process.env.STUDIO_GPU === '1';
+// Captures build into their own directory, not the playtests' dist-test, so a capture started
+// while a playtest runs in the same worktree cannot rebuild that playtest's build under it.
+// `--dist` names the build whose stamp a `--reuse` server must serve.
+const dist = resolve(REPO_ROOT, args.dist ?? 'dist-capture');
 
 /** Whether anything answers on the port, on either loopback: `localhost` may resolve to only one. */
 async function up() {
@@ -86,12 +91,13 @@ async function main() {
   try {
     if (!reuse) {
       const shell = process.platform === 'win32';
-      const build = spawn('npm', ['run', 'build:test'], { stdio: 'inherit', shell, cwd: REPO_ROOT });
+      const build = spawn('npx', ['vite', 'build', '--mode', 'test', '--outDir', dist], { stdio: 'inherit', shell, cwd: REPO_ROOT });
       await new Promise((r, j) => build.on('exit', (c) => (c ? j(new Error('build failed')) : r())));
-      server = spawn('npx', ['vite', 'preview', '--outDir', 'dist-test', '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell, cwd: REPO_ROOT });
+      server = spawn('npx', ['vite', 'preview', '--outDir', dist, '--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore', shell, cwd: REPO_ROOT });
       for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+      if (!(await up())) throw new Error(`the preview server for ${dist} did not start on ${origin} within 30 s`);
     }
-    const build = await assertServesBuild(origin, join(REPO_ROOT, 'dist-test'));
+    const build = await assertServesBuild(origin, dist);
     console.log(`capturing build ${build} from ${origin}`);
     await shoot(build);
   } finally {
