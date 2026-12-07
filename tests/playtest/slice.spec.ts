@@ -102,9 +102,10 @@ test('a guard raised just before the hit parries and staggers the briar', async 
 });
 
 // Six taps a second (5 ticks released, 5 held), and a slower cadence just under the 0.3 s re-arm
-// (15 released, 10 held).
-for (const [rest, hold] of [[5, 5], [15, 10]] as const) {
-  test(`mashing guard (${rest} ticks released, ${hold} held) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
+// (15 released, 10 held); that one again with a pause and resume after each release before a lunge,
+// since a pause does not count as rest (#197 review).
+for (const [rest, hold, pause] of [[5, 5, false], [15, 10, false], [15, 10, true]] as const) {
+  test(`mashing guard (${rest} ticks released, ${hold} held${pause ? ', paused between' : ''}) through the lunges blocks them but never parries (#75)`, async ({ page }) => {
     await open(page);
     await begin(page);
     await checkpoint(page, { flags: ['met-keeper'], at: [0.5, 7.6, 0.3], camYaw: 0.3 });
@@ -147,6 +148,11 @@ for (const [rest, hold] of [[5, 5], [15, 10]] as const) {
           await page.keyboard.up('ShiftLeft');
         }
         await step(page, Math.max(1, pressAt - (await state(page)).tick));
+        if (pause) {
+          // Esc, Esc right before the press: the world (and the rest clock) stops while paused.
+          expect((await tap(page, 'Escape', 1)).mode).toBe('paused');
+          expect((await tap(page, 'Escape', 0)).mode).toBe('play');
+        }
         pressed.push((await state(page)).tick);
         await page.keyboard.down('ShiftLeft');
         await step(page, Math.round(BRIAR.lunge * 60) + 2);

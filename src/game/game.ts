@@ -277,7 +277,7 @@ export class Game {
       case 'cutscene':
         if (input.pressed.skip || input.pressed.pause || input.tap) this.cutscene?.skip();
         this.cutscene?.tick(dt);
-        if (this.cutscene?.done) { this.cutscene = null; this.cam.scripted = false; this.player.rearmGuard(); this.mode = this.flags.has('slice-complete') ? 'ended' : 'play'; }
+        if (this.cutscene?.done) { this.cutscene = null; this.cam.scripted = false; this.mode = this.flags.has('slice-complete') ? 'ended' : 'play'; }
         return;
       case 'play':
         this.tickPlay(dt, input);
@@ -477,12 +477,12 @@ export class Game {
 
   private tickDialogue(dt: number, input: InputFrame): void {
     const c = this.conversation;
-    if (!c) { this.mode = 'play'; this.player.rearmGuard(); return; }
+    if (!c) { this.mode = 'play'; return; }
     const before = Math.floor(c.revealed);
     c.tick(dt);
     if (Math.floor(c.revealed) !== before && Math.floor(c.revealed) % 3 === 0) this.cue('blip');
     if (input.pressed.interact || input.pressed.attack || input.pressed.skip || input.pressed.dodge || input.tap) {
-      if (!c.advance()) { this.conversation = null; this.player.rearmGuard(); if (this.mode === 'dialogue') this.mode = 'play'; }
+      if (!c.advance()) { this.conversation = null; if (this.mode === 'dialogue') this.mode = 'play'; }
     }
   }
 
@@ -538,7 +538,7 @@ export class Game {
   }
 
   togglePause(): void {
-    if (this.mode === 'paused') { this.mode = 'play'; this.player.rearmGuard(); this.hud.hideMenu(); return; }
+    if (this.mode === 'paused') { this.mode = 'play'; this.hud.hideMenu(); return; }
     this.mode = 'paused';
     document.exitPointerLock?.();
     this.hud.showMenu(this.options, (o) => this.setOptions(o), () => this.togglePause(), () => this.restart());

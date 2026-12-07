@@ -74,7 +74,7 @@ export class Player {
   invuln = 0;
   guarding = false;
   guardHeldFor = 0;
-  /** Seconds since the guard key was last released (Infinity: never pressed, or re-armed by a parry). */
+  /** Seconds of play since the guard key was last released (Infinity: never pressed, or re-armed by a parry); stops while paused. */
   guardDownFor = Infinity;
   /** Whether the current raise of the guard can parry (decided by the key press behind it). */
   parryArmed = true;
@@ -121,16 +121,6 @@ export class Player {
     if (this.invuln > 0) return true;
     if (this.state === 'dodge') return this.stateTime >= TUNING.dodge.invulnFrom && this.stateTime <= TUNING.dodge.invulnTo;
     return false;
-  }
-
-  /**
-   * Time the simulation did not run (paused, a conversation) counts as rest: the next press may
-   * parry, so a lockout never outlasts a menu.
-   */
-  rearmGuard(): void {
-    this.guardDownFor = Infinity;
-    // A key held into the pause and let go during it, or after it, also comes back rested.
-    if (this.guardKeyHeld) this.parriedThisRaise = true;
   }
 
   /**

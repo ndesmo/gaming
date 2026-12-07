@@ -28,16 +28,17 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
 - **Guard** in an arc in front; **parry** when a hit lands within 0.18 s of the guard coming up
   from a press, which staggers the attacker for a long punish. A press only parries if the key
   rested released for 0.3 s before it; a re-press within 0.3 s of releasing guard only blocks. A
-  landed parry re-arms the next press, with no rest needed; a plain block does not. A guard held through a dodge, swing or
+  landed parry re-arms the next press, with no rest needed; a plain block does not (a raise that
+  parried still re-arms on release, even if it blocked a later blow). A guard held through a dodge, swing or
   hurt comes back up blocking only, while a rested press made during one (even on the same tick
   it starts) opens its window when the guard comes up; one press opens one window, even if a
-  blow lands on that same tick. A pause, a conversation or a cutscene counts as rest, even with
-  the key held through it: the next press may parry.
+  blow lands on that same tick. A pause, a conversation or a cutscene is not rest: the rest clock
+  stops while the world does, so pausing between taps does not undo a lockout.
   A block from a locked-out press sounds duller than a late press's block, so the player can tell
   "too soon after letting go" from "too late". Intended trade-off: the blind mash with the best parry
   rate (rest 0.3 s, hold 10 ticks) parries about 36% of blows and takes the rest; a longer hold
   parries less and blocks more. Either is worse than reading the telegraph or simply holding guard
-  (a unit test pins the parry rate under 40%). A blocked briar keeps the attack token through its
+  (a unit test checks every cadence of rest 1–30 and hold 1–20 ticks stays under 40%). A blocked briar keeps the attack token through its
   recovery, so the next lunge lands at least 1.4 s later: letting go after a block and pressing
   again for the next lunge leaves ample rest.
 - **Attack token**: one enemy attacks at a time, so groups are readable.

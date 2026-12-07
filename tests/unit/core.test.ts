@@ -337,17 +337,14 @@ describe('hitstop', () => {
       run(p, true, 2);
       expect(p.receiveHit(0, 1, 1)).toBe('parried');
     });
-    it('a pause counts as rest, even with the key let go after it', () => {
+    it('a pause, conversation or cutscene is not rest: the player does not tick, so a lockout waits', () => {
+      // Game ticks the player only in play; nothing re-arms the guard on resume (#197 review).
+      expect('rearmGuard' in fresh()).toBe(false);
       const p = fresh();
       run(p, true, 5); run(p, false, 3);
-      p.rearmGuard();
+      // (paused here: no updates)
       run(p, true, 2);
-      expect(p.receiveHit(0, 1, 1)).toBe('parried');
-      const q = fresh();
-      run(q, false, 30); run(q, true, 30);
-      q.rearmGuard(); // paused with the key held, released after the menu
-      run(q, false, 3); run(q, true, 2);
-      expect(q.receiveHit(0, 1, 1)).toBe('parried');
+      expect(p.receiveHit(0, 1, 1)).toBe('blocked');
     });
     it('the best blind mash (18 ticks rested, 10 held) parries under 40% of blows at random times', () => {
       // A lunge at each phase of the cadence, after it has settled. Pinned so a tuning change that
@@ -364,6 +361,22 @@ describe('hitstop', () => {
       expect(parryRate).toBeGreaterThan(0.2);
       expect(parryRate).toBeLessThan(0.4);
       expect(tally.blocked).toBe(0);
+    });
+    it('no blind mash cadence parries 40% of blows (rest 1-30 x hold 1-20 ticks)', () => {
+      // Without the lockout a 1-tick mash parried ~91%, so this fails if the lockout goes (#197 review).
+      let best = 0, at = '';
+      for (let rest = 1; rest <= 30; rest++) for (let held = 1; held <= 20; held++) {
+        const period = rest + held;
+        let parried = 0;
+        for (let phase = 0; phase < period; phase++) {
+          const p = fresh();
+          for (let c = 0; c < 3; c++) { run(p, false, rest); run(p, true, held); }
+          for (let t = 0; t < phase; t++) p.update(1 / 60, frame(t >= rest), 0, false);
+          if (p.receiveHit(0, 1, 0) === 'parried') parried++;
+        }
+        if (parried / period > best) { best = parried / period; at = `${rest}/${held}`; }
+      }
+      expect(best, `best cadence ${at}`).toBeLessThan(0.4);
     });
     it('rest of the re-arm time to the tick arms, one tick less does not', () => {
       const ticks = Math.ceil(TUNING.parryRearm * 60);
