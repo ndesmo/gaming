@@ -13,16 +13,27 @@ an ordinary PR, which the critic reviews and the owner merges, since it touches 
 supervisor. A termination can take effect at once: restart the supervisor with `--roles`
 leaving the role out.
 
-People can write cases too, in the same format. [`TEAM.md`](TEAM.md) is the current team:
+People can write cases too, in the same format. A case the owner writes may carry its
+implementation in the same PR (a skill edit, say), so it takes effect when it merges; there is
+then no implementation issue. [`TEAM.md`](TEAM.md) is the current team:
 who owns what and how work passes between roles. An accepted case updates it.
 
 ## Judging a case, and judging talent
 
-On or after a case's `Review by` date, talent writes its outcome in a PR on a `staff/` branch:
+As soon as a case can be judged (below), talent writes its outcome in a PR on a `staff/` branch:
 it sets `**Outcome:**` to `worked`, `did-not-work` or `inconclusive`, and adds a section
 `## Outcome` comparing "How we'll know it worked" with what happened, with labelled evidence.
 The critic reviews that PR like the case itself, and the owner merges it. A case the owner
 accepted but never implemented is `inconclusive`.
+
+**Judge at once.** There is no waiting period. `Review by` is the case's own `Date`: every
+pending case is due from the day it is written, and talent checks each one on every pass. It
+judges a case on the first pass where the evidence is there: the changed role has run three
+passes that produced work under the change (a report, a PR, a case; passes that skipped do not
+count), or it has failed the same way again, which settles it at once as `did-not-work`. Until
+then talent leaves the case pending and opens nothing for it; the only wait is for the role to
+run. A case not implemented within 3 days of its merge is judged `inconclusive`. Dates count in
+UTC.
 
 `python tools/staffing.py scorecard` is how talent itself is judged: cases by kind and outcome,
 the hit rate (worked out of worked plus did-not-work), overdue reviews, and its PR record (cases
@@ -70,15 +81,15 @@ roles' (no approving, merging, pushing to main, owner labels, settings or workfl
 The files the implementing PR changes.
 
 ## How we'll know it worked
-What should change in the digest, the critic's verdicts or the backlog within a week, and when
+What should change in the digest, the critic's verdicts or the backlog once the role has run under the change, and when
 to revisit the case.
 
 ## What the owner decides
 Merge this PR to accept the case, or close it to reject it.
 ```
 
-`Kind` is one of `hire`, `change`, `retire`. `Review by` is when the case is judged, normally one
-to two weeks after the change would take effect. `Outcome` stays `pending` until then.
+`Kind` is one of `hire`, `change`, `retire`. `Review by` is the same date as `Date`: a case is due for
+judging at once ("Judge at once", above). `Outcome` stays `pending` until it is judged.
 
 `python tools/staffing.py check` validates every case; talent runs it before every
 staffing PR, and the critic on every staffing PR.

@@ -25,11 +25,14 @@ the case no longer holds. Never argue a finding away; bring evidence or withdraw
 
 Then the cases already decided:
 
-- For each case on `main` whose `Review by` date has passed with `**Outcome:** pending`
-  (`python tools/staffing.py scorecard` lists them), write its outcome review (see
+- For **every** case on `main` with `**Outcome:** pending` (`python tools/staffing.py
+  scorecard` lists them as due), check whether it can be judged yet and, if so, write its outcome review (see
   `staffing/README.md`, "Judging a case"): one PR per review, on `staff/<me-lower>/review-<slug>`.
   Judge it by the case's own "How we'll know it worked", from evidence, not by whether you
-  wanted it. A case that did not work is a useful result, not a failure to hide.
+  wanted it. A case that did not work is a useful result, not a failure to hide. Judge on the
+  first pass the evidence allows (`staffing/README.md`, "Judge at once"): three passes of the
+  changed role that produced work under it, or the same failure again. Not enough yet? Leave it
+  pending and open nothing for it.
 - For each case **merged** into `staffing/` that has no implementation issue yet, file one:
   title `Staffing: implement <case title>`, labels `proposal`, `governance`, `tooling`, body
   linking the case and listing its "How it would be built". The owner approves it; the maker
