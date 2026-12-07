@@ -1,0 +1,339 @@
+{
+ "id": "post-field",
+ "name": "The Post Field",
+ "seed": 4417,
+ "terrain": {
+  "size": 160,
+  "resolution": 112,
+  "rimHeight": 1.6,
+  "roughness": 0.18,
+  "flats": [
+   {
+    "at": {
+     "x": -28,
+     "z": -22
+    },
+    "radius": 16,
+    "height": 0.5
+   },
+   {
+    "at": {
+     "x": 10,
+     "z": 10
+    },
+    "radius": 14,
+    "height": -0.25
+   },
+   {
+    "at": {
+     "x": 30,
+     "z": 28
+    },
+    "radius": 12,
+    "height": -0.25
+   },
+   {
+    "at": {
+     "x": 46,
+     "z": 40
+    },
+    "radius": 5,
+    "height": 0.4
+   }
+  ],
+  "pond": {
+   "at": {
+    "x": 20,
+    "z": -20
+   },
+   "radius": 26,
+   "depth": 0.9
+  }
+ },
+ "spawn": {
+  "at": {
+   "x": -50,
+   "z": 0
+  },
+  "yaw": 1.57
+ },
+ "trees": {
+  "count": 0,
+  "keepClear": []
+ },
+ "landmarks": [
+  {
+   "id": "post-0-0",
+   "kind": "standing-stone",
+   "at": {
+    "x": -40,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-0-1",
+   "kind": "standing-stone",
+   "at": {
+    "x": -36,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-0-2",
+   "kind": "standing-stone",
+   "at": {
+    "x": -32,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-0-3",
+   "kind": "standing-stone",
+   "at": {
+    "x": -28,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-0-4",
+   "kind": "standing-stone",
+   "at": {
+    "x": -24,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-0-5",
+   "kind": "standing-stone",
+   "at": {
+    "x": -20,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-0-6",
+   "kind": "standing-stone",
+   "at": {
+    "x": -16,
+    "z": -30
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-1-0",
+   "kind": "standing-stone",
+   "at": {
+    "x": -40,
+    "z": -22
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-1-1",
+   "kind": "standing-stone",
+   "at": {
+    "x": -36,
+    "z": -22
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-1-2",
+   "kind": "standing-stone",
+   "at": {
+    "x": -32,
+    "z": -22
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-1-3",
+   "kind": "standing-stone",
+   "at": {
+    "x": -28,
+    "z": -22
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-1-4",
+   "kind": "standing-stone",
+   "at": {
+    "x": -24,
+    "z": -22
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-1-5",
+   "kind": "standing-stone",
+   "at": {
+    "x": -20,
+    "z": -22
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-0",
+   "kind": "standing-stone",
+   "at": {
+    "x": -40,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-1",
+   "kind": "standing-stone",
+   "at": {
+    "x": -36,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-2",
+   "kind": "standing-stone",
+   "at": {
+    "x": -32,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-3",
+   "kind": "standing-stone",
+   "at": {
+    "x": -28,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-4",
+   "kind": "standing-stone",
+   "at": {
+    "x": -24,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-5",
+   "kind": "standing-stone",
+   "at": {
+    "x": -20,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-6",
+   "kind": "standing-stone",
+   "at": {
+    "x": -16,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-2-7",
+   "kind": "standing-stone",
+   "at": {
+    "x": -12,
+    "z": -14
+   },
+   "scale": 0.3
+  },
+  {
+   "id": "post-ward",
+   "kind": "standing-stone",
+   "at": {
+    "x": 46,
+    "z": 40
+   },
+   "scale": 0.3
+  }
+ ],
+ "npcs": [
+  {
+   "id": "crew-child",
+   "name": "A crew child",
+   "at": {
+    "x": -22,
+    "z": -26
+   },
+   "yaw": 0,
+   "dialogue": "post-field-child",
+   "look": "child"
+  }
+ ],
+ "encounters": [],
+ "puzzle": {
+  "id": "none-needed",
+  "stone": {
+   "at": {
+    "x": -60,
+    "z": -50
+   },
+   "radius": 1,
+   "height": 2
+  },
+  "sockets": [
+   {
+    "id": "s1",
+    "at": {
+     "x": -58,
+     "z": -50
+    }
+   },
+   {
+    "id": "s2",
+    "at": {
+     "x": -62,
+     "z": -50
+    }
+   }
+  ],
+  "seal": {
+   "at": {
+    "x": -60,
+    "z": -46
+   },
+   "radius": 1
+  },
+  "lanternStart": {
+   "x": -58,
+   "z": -52
+  },
+  "solvesFlag": "post-field-unused"
+ },
+ "secrets": [
+  {
+   "id": "ward-post",
+   "at": {
+    "x": 46,
+    "z": 40
+   },
+   "radius": 2,
+   "dialogue": "ward-post",
+   "flag": "found-ward-post",
+   "reward": "ward"
+  }
+ ],
+ "exit": {
+  "at": {
+   "x": -60,
+   "z": 0
+  },
+  "radius": 3,
+  "requires": "spoke-crew-child",
+  "cutscene": "post-field-leave"
+ }
+}
