@@ -49,6 +49,9 @@ for (let i = 2; i < process.argv.length; i++) {
   if (next === undefined || next.startsWith('--')) usage(`${a} needs a value`);
   args[name] = next; i++;
 }
+// `--reuse` checks a server you started against a build you name; a run that builds names its own.
+if (args.reuse && !args.dist) usage('--reuse needs --dist <dir>: the build your server serves');
+if (args.dist && !args.reuse) usage('--dist only goes with --reuse: a run that builds uses its own directory');
 function usage(why) {
   console.error(`${why}
 usage: capture.mjs [--views a,b] [--out dir] [--port n] [--quality low] [--reuse] [--dist dir]`);
@@ -66,7 +69,7 @@ const gpu = process.env.STUDIO_GPU === '1';
 // once in one worktree get different stamps, so the stamp check tells their servers apart).
 // `--dist` names the build whose stamp a `--reuse` server must serve.
 const runDist = args.reuse ? null : resolve(REPO_ROOT, 'dist-capture', randomUUID());
-const dist = runDist ?? resolve(REPO_ROOT, args.dist ?? 'dist-capture');
+const dist = runDist ?? resolve(REPO_ROOT, args.dist);
 // Vite runs under this node, without a shell: no shell splits a path with a space in it (#202).
 const vite = (...a) => spawn(process.execPath, [join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), ...a],
   { cwd: REPO_ROOT, stdio: a[0] === 'build' ? 'inherit' : 'ignore' });
@@ -86,16 +89,32 @@ async function stopServer(child) {
   const gone = new Promise((r) => child.once('exit', r));
   if (process.platform === 'win32') {
     const k = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    await new Promise((r) => k.once('exit', r));
+    // A taskkill that cannot start must not crash the cleanup; the wait below is bounded either way.
+    await Promise.race([new Promise((r) => { k.once('exit', r); k.once('error', r); }), new Promise((r) => setTimeout(r, 5000))]);
   } else child.kill();
   await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
 }
 
+/** Stop our server and remove our build, once, from `finally` or from an interrupt. */
+let server = null;
+let cleaned = null;
+function cleanup() {
+  cleaned ??= (async () => {
+    await stopServer(server);
+    if (runDist) rmSync(runDist, { recursive: true, force: true });
+  })();
+  return cleaned;
+}
+// Ctrl-C or a supervisor's kill skips `finally`: without this the detached preview keeps the port
+// and every later capture in this worktree is refused (#70).
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.once(sig, () => { cleanup().finally(() => process.exit(130)); });
+}
+
 async function main() {
-  mkdirSync(out, { recursive: true });
   const reuse = args.reuse === true;
   if (await up() && !reuse) throw new Error(`${origin} already answers: not this run's server. Stop it, or pass --port (or --reuse for a server you started).`);
-  let server = null;
+  mkdirSync(out, { recursive: true });
   try {
     if (!reuse) {
       const build = vite('build', '--mode', 'test', '--outDir', dist);
@@ -110,8 +129,7 @@ async function main() {
     console.log(`capturing build ${build} from ${origin}`);
     await shoot(build);
   } finally {
-    await stopServer(server);
-    if (runDist) rmSync(runDist, { recursive: true, force: true });
+    await cleanup();
   }
 }
 

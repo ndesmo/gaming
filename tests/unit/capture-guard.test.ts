@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,10 +44,22 @@ describe('capture refuses a foreign server', () => {
   });
   afterAll(() => Promise.all([v4, local].map((s) => new Promise<void>((r) => s.close(() => r())))));
 
-  it('fails, without building, when something already answers on its port', async () => {
-    const run = await capture('--port', String(v4Port));
+  it('fails, without building or leaving an output folder, when something already answers on its port', async () => {
+    const fresh = join(out, 'refused');
+    const run = await capture('--port', String(v4Port), '--out', fresh);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('already answers');
+    expect(run.stderr).not.toContain('vite'); // the refusal comes before any build starts
+    expect(existsSync(fresh)).toBe(false);
+  });
+
+  it('refuses --reuse without the --dist it checks against, and --dist without --reuse', async () => {
+    const reuse = await capture('--reuse');
+    expect(reuse.status).toBe(2);
+    expect(reuse.stderr).toContain('--reuse needs --dist');
+    const lone = await capture('--dist', dist);
+    expect(lone.status).toBe(2);
+    expect(lone.stderr).toContain('--dist only goes with --reuse');
   });
 
   it('fails with --reuse when the server serves another build', async () => {
