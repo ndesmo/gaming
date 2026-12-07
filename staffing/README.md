@@ -28,12 +28,12 @@ accepted but never implemented is `inconclusive`.
 
 **Judge at once.** There is no waiting period. `Review by` is the case's own `Date`: every
 pending case is due from the day it is written, and talent checks each one on every pass. It
-judges a case on the first pass where the evidence is there: the changed role has run three
-passes that produced work under the change (a report, a PR, a case; passes that skipped do not
-count), or it has failed the same way again, which settles it at once as `did-not-work`. Until
-then talent leaves the case pending and opens nothing for it; the only wait is for the role to
-run. A case not implemented within 3 days of its merge is judged `inconclusive`. Dates count in
-UTC.
+judges a case on the **first** piece of work the changed role produces under the change (a
+report, a PR, a case; passes that skipped do not count): the change showed up in it (`worked`)
+or it did not (`did-not-work`). There is no minimum count and no timer. A later failure is new
+evidence for a new case, not a reason to have waited. A case not yet built is not judged and not
+timed out: on every pass talent names it in its final message as waiting on its implementation
+issue, so the owner can act. Dates count in UTC.
 
 `python tools/staffing.py scorecard` is how talent itself is judged: cases by kind and outcome,
 the hit rate (worked out of worked plus did-not-work), overdue reviews, and its PR record (cases

@@ -89,13 +89,12 @@ This PR:
 
 ## How we'll know it worked
 
-As soon as three reports have been written under the change (`staffing/README.md`, "Judge at
-once"):
-- Every playtest report merged or opened after this case merges has a `## Mischief` section with
+On the first report written under the change (`staffing/README.md`, "Judge at once"):
+- The report has a `## Mischief` section with
   a goal, inputs and a result. [verified: the reports]
 - No playtest PR is opened on a build with no game change. [verified: `git diff` against each
   report's `sha`]
-- The critic finds no copied or overstated frame descriptions in those reports.
+- The critic finds no copied or overstated frame descriptions in it.
 
 If the playtester still skips the step under a BLOCKER, write the Sonnet-to-Opus case. Close #125
 when this works.
