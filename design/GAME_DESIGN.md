@@ -27,8 +27,9 @@ usual layout. All remappable (*planned*: an in-game remapping screen).
 - **Dodge**: 0.42 s, invulnerable from 0.03 to 0.32 s.
 - **Guard** in an arc in front; **parry** when a hit lands within 0.18 s of the guard coming up
   from a press, which staggers the attacker for a long punish.
-  - A press parries only after 0.3 s of rest since guard was let go; a press sooner only blocks,
-    and that block sounds duller and jars the guard harder, so "too soon" reads apart from "too late".
+  - A press parries only after 0.3 s of rest since guard was let go; a press sooner only blocks.
+    When that blow lands inside the window it would have parried, the block sounds duller and knocks
+    the sword arm out of line, so "too soon" reads apart from "too late".
   - A landed parry re-arms the next press at once (for a second attacker).
   - Only a press opens a window: a guard held through a dodge, swing or hurt comes back up blocking.
   - A pause, conversation or cutscene is not rest.
